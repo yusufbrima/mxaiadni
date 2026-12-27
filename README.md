@@ -1,23 +1,61 @@
-# MXAI ADNI
+# An Investigation of Robustness and Generalizability in Trustworthy Multimodal Deep Learning for Dementia Classification Using Structural MRI and Clinical Assessments
 
-Multimodal deep learning for dementia classification using structural MRI and
-clinical assessments. The workflows cover unimodal baselines, feature and
-score fusion, missing modalities, external validation and model explanations.
+**Yusuf Brima · Marcellin Atemkeng · Lakshmana Rao Namamula · Antoine Vacavant**
 
-## Repository layout
+[Overview](#overview) · [Results](#main-results) · [Installation](#installation) · [Data](#data-access) · [Experiments](#experiments) · [Citation](#citation)
 
-| Directory | Purpose |
-|---|---|
-| `mxai/data/` | Cohort preparation, diagnosis mapping, MRI preprocessing and quality checks |
-| `mxai/models/` | Clinical and imaging encoders and multimodal networks |
-| `mxai/training/` | Training, tuning and feature caching |
-| `mxai/fusion/` | Fusion search, adaptation, stacking and comparisons |
-| `mxai/intermediate/` | Intermediate fusion training and evaluation |
-| `mxai/dropout/` | Modality dropout experiments |
-| `mxai/evaluation/` | Metrics, performance audits and benchmark comparisons |
-| `mxai/explainability/` | Attribution methods, validation and plotting |
-| `scripts/` | Bash entry points for multi-stage runs |
-| `tests/` | Unit and integration tests |
+## Overview
+
+**When does structural MRI improve dementia classification beyond clinical assessments?**
+We trained models on ADNI and evaluated them on independent OASIS-3 and MIRIAD cohorts. We also examined how predictions and explanations change when one input is missing or the evaluation cohort changes.
+
+- **Classification.** We compare cognitively normal (CN) participants, participants with mild cognitive impairment (MCI) and participants with dementia. We evaluate the three-class task and each pairwise comparison.
+- **Fusion.** We combine 3D T1-weighted MRI and seven clinical features using concatenation, gating, bidirectional cross-attention, residual or bilinear fusion. We also compare five ways of combining classifier scores.
+- **Robustness and explainability.** We evaluate modality dropout, compare SHAP and Integrated Gradients, and test whether perturbing highly attributed brain regions changes model predictions.
+
+## Main results
+
+SFCN stacking achieved the highest three-class AUROC on the ADNI test set. DenseNet-121 concatenation led on OASIS-3. **No fusion method consistently outperformed the unimodal models across tasks and cohorts.**
+
+The table reports **macro one-vs-rest AUROC** with 95% confidence intervals from 2,000 participant-level bootstrap replicates. Bold marks the highest observed score in each column.
+
+| Model | ADNI test | OASIS-3 external |
+|---|---:|---:|
+| Neural clinical classifier | 0.865 (0.803–0.919) | 0.788 (0.740–0.836) |
+| XGBoost | 0.865 (0.805–0.919) | 0.744 (0.702–0.786) |
+| TabPFN 3.5 | 0.815 (0.738–0.884) | 0.757 (0.702–0.810) |
+| DenseNet-121 | 0.780 (0.701–0.857) | 0.696 (0.636–0.757) |
+| SFCN | 0.715 (0.631–0.795) | 0.666 (0.616–0.717) |
+| Concatenation (C6) | 0.842 (0.774–0.900) | **0.834** (0.792–0.875) |
+| Cross-attention (C5) | 0.837 (0.776–0.894) | 0.797 (0.741–0.851) |
+| SFCN stacking | **0.883** (0.821–0.935) | 0.815 (0.767–0.860) |
+| DenseNet-121 stacking | 0.858 (0.803–0.907) | 0.825 (0.773–0.872) |
+
+C6 and C5 denote training schedules. C6 dropped MRI on 5% of training presentations and clinical inputs on 20%. C5 reversed those rates. MIRIAD supports the binary CN versus dementia comparison only, so it is excluded from this three-class table.
+
+**Explanation consistency.** SHAP and Integrated Gradients ranked the Mini-Mental State Examination (MMSE) as the most influential clinical feature in both cohorts. Their global feature rankings had Spearman correlations of 1.00 on ADNI and 0.96 on OASIS-3. MRI activation maps varied across models and cohorts.
+
+## Installation
+
+The experiments used Python 3.12. Install the CLI and preview a run without downloading data or training a model.
+
+```bash
+git clone https://github.com/yusufbrima/mxaiadni.git
+cd mxaiadni
+conda create -n mxai python=3.12 -y
+conda activate mxai
+python -m pip install -e .
+mxai --help
+mxai --dry-run train --fusion cross-attention
+```
+
+Install the research dependencies before running experiments.
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+MRI tuning requires CUDA. For XGBoost and TabPFN, see [benchmark requirements](requirements-benchmark.txt). Image preprocessing requires SimpleITK, TensorFlow and DeepBrain. Pass `--python` to `prepare` or `sweep` to select a separate interpreter.
 
 ## Data access
 
@@ -29,76 +67,20 @@ The study uses three cohorts. Follow the linked access instructions and data use
 | [OASIS-3](https://sites.wustl.edu/oasisbrains/home/oasis-3/) | External validation of three-class and binary classification |
 | [MIRIAD](https://www.ucl.ac.uk/brain-sciences/ion/research/research-centres/dementia-research-centre/research-clinical-trials/minimal-interval-resonance-imaging-alzheimers-disease-miriad) | External validation of binary classification between cognitively normal participants and participants with dementia |
 
-## Requirements
+Obtain scans, clinical records and pretrained weights separately. Study-specific splits, mappings, caches and checkpoints are excluded from Git.
 
-- Python **3.12.13**
+### Data preparation
 
-## Installation
-
-1. Create and activate a conda environment:
-
-   ```bash
-   conda create -n alzdx python=3.12.13
-   conda activate alzdx
-   ```
-
-2. Install the required dependencies:
-
-   ```bash
-   python -m pip install -r requirements.txt
-   python -m pip install -e .
-   ```
-
-## Configuration
-
-Set `ADNI_DATA_DIR` to the data directory containing clinical files and
-`mni152.nii.gz`. It defaults to `~/Data/ADNI_Data`. Image preparation reads
-raw scan paths from the input CSV. Use `mxai --dry-run prepare adni` to
-inspect resolved paths before processing.
-
-## Using the CLI
-
-Install in editable mode from the repository root with `python -m pip install -e .`.
-This installs Click and the `mxai` command. The research workflows also need
-the dependencies above. Preview a command before starting a GPU job.
+Set `ADNI_DATA_DIR` to the directory containing clinical exports and `mni152.nii.gz` (default `~/Data/ADNI_Data`). For ADNI and OASIS-3, prepare one CSV per cohort with `subject_id` and `file_path` columns. Relative paths resolve from the CSV directory. Scan filenames must be unique within each cohort.
 
 ```bash
-mxai --help
-mxai train --help
-mxai --dry-run train --fusion cross-attention
+mxai prepare adni --mapping results/adni_file_mapping.csv
+mxai prepare oasis3 --mapping results/oasis3_file_mapping.csv
 ```
 
-Use `python -m mxai` if the console command is outside your shell's PATH.
-The examples below are independent entry points. Each stage expects the
-corresponding inputs or checkpoints to exist.
+<details>
+<summary>Custom paths, study splits and MIRIAD preparation</summary>
 
-| Stage | Example command |
-|---|---|
-| Prepare ADNI images | `mxai prepare adni` |
-| Prepare OASIS-3 images | `mxai prepare oasis3` |
-| Prepare MIRIAD images | `mxai prepare miriad` |
-| Build joint ADNI and OASIS-3 tables | `mxai prepare foundation` |
-| Sweep fusion hyperparameters | `mxai sweep fusion --task three-class --trials 30` |
-| Train an MRI model | `mxai train mri` |
-| Train a clinical model | `mxai train clinical` |
-| Train a three-class concatenation model | `mxai train` |
-| Train a binary cross-attention model | `mxai train --task cn-ad --fusion cross-attention` |
-| Search fusion configurations | `mxai fusion search` |
-| Train intermediate fusion models | `mxai intermediate train` |
-| Evaluate modality dropout | `mxai dropout evaluate` |
-| Analyze saved attributions | `mxai explain analysis --scope full` |
-| Plot attribution results | `mxai explain charts --scope pilot` |
-
-Training tasks are `three-class` (default), `cn-ad`, `cn-mci` and `mci-ad`.
-The multimodal trainer supports `concat` (default) and `cross-attention`.
-Use `--help` after any command to see available stages and options.
-
-### Image preparation
-
-Choose the cohort explicitly. ADNI and OASIS-3 require a CSV with
-`subject_id` and `file_path`. Relative image paths resolve from the CSV
-directory. Use unique NIfTI basenames. The default files are
-`results/adni_file_mapping.csv` and `results/oasis3_file_mapping.csv`.
 To work outside the default layout, provide the paths directly.
 
 ```bash
@@ -127,6 +109,25 @@ QC references. Set `MIRIAD_ROOT` or pass `--miriad-root` to override
 With the three clinical exports in place, generate the table using
 `python -m mxai.data.build_miriad_tabular` with the same `MIRIAD_ROOT`.
 
+</details>
+
+## Experiments
+
+Run commands from the repository root. Each example assumes its inputs are available. Use `mxai --dry-run` before a command to inspect the invocation.
+
+### Training
+
+The baseline trainers read combined CSVs in `results/`. MRI and clinical training use `ADNI_Combined_Multimodal_FIXED.csv`. Multimodal training uses `ADNI_Combined_Multimodal_FINAL.csv`.
+
+```bash
+mxai train mri
+mxai train clinical
+mxai train multimodal --task three-class --fusion concat
+mxai train multimodal --task cn-ad --fusion cross-attention
+```
+
+The supported tasks are `three-class`, `cn-ad`, `cn-mci` and `mci-ad`. The CLI uses `ad` for the dementia class. Binary tasks use positive-class AUROC.
+
 ### Hyperparameter sweeps
 
 Choose a model and an explicit task. Use `--task all` to run all four
@@ -134,6 +135,15 @@ diagnostic tasks. Each run writes to a new directory under `results/sweeps/`
 or a new path supplied with `--output-dir`. Study checkpoints remain in place.
 The sweep uses the original model-specific validation objectives and ADNI
 development folds. It does not promote a winner to the inference pipeline.
+
+```bash
+mxai sweep clinical --task three-class
+mxai sweep dense --task cn-ad --trials 9
+mxai sweep fusion --task three-class --trials 30
+```
+
+<details>
+<summary>Search spaces and prerequisites for all seven models</summary>
 
 | Example | Search and prerequisites |
 |---|---|
@@ -152,31 +162,48 @@ five trials cannot cover all architectures. Only DenseNet and fusion accept
 `--trials`. Use `--python` to choose another interpreter, for example one
 with `requirements-benchmark.txt` installed for XGBoost and TabPFN.
 
+</details>
+
+### Evaluation and explainability
+
+The workflows below depend on saved embeddings, trained models or attribution outputs. `mxai fusion search` runs all study tasks and the dropout stage in the study output tree. For an isolated search, use `mxai sweep fusion`.
+
 ```bash
-mxai sweep --help
-mxai --dry-run sweep fusion --task cn-ad --trials 10
-mxai sweep xgboost --task cn-ad --python /path/to/benchmark/bin/python
+mxai fusion search
+mxai intermediate train
+mxai intermediate evaluate
+mxai dropout evaluate
+mxai explain analysis --scope full
+mxai explain charts --scope full
 ```
 
-The original `mxai fusion search` workflow runs all study tasks and the
-dropout stage in the study output tree. Use `mxai sweep fusion` for isolated
-experiments. The Bash launchers remain available in `scripts/`.
+See [fusion statistics](mxai/fusion/fusion_stats.py) for participant-level bootstrapping and [explanation analysis](mxai/explainability/explain_analysis.py) for attribution validation. Reproducing the full study requires intermediate artifacts beyond the baseline training commands.
 
-Three-class discrimination uses macro one-versus-rest AUROC. Binary tasks
-use positive-class AUROC.
+## Code structure
 
-Run the tests with `python -m unittest discover`. Integration checks skip
-when their input data is absent. Running the full suite requires trained
-checkpoints and a CUDA GPU.
+| Directory | Contents |
+|---|---|
+| [Data](mxai/data/) | Cohort alignment, preprocessing and quality control |
+| [Models](mxai/models/) and [training](mxai/training/) | Encoders, classifiers and tuning |
+| [Fusion](mxai/fusion/), [intermediate fusion](mxai/intermediate/) and [dropout](mxai/dropout/) | Multimodal experiments |
+| [Evaluation](mxai/evaluation/) and [explainability](mxai/explainability/) | Benchmarks, attribution and validation |
+| [Scripts](scripts/) and [tests](tests/) | Workflow launchers and automated checks |
 
-## Repository contents
+Run `python -m unittest discover` to execute the tests. Integration checks skip when their required datasets are absent. The full suite requires trained checkpoints and CUDA.
 
-Git tracks Python source under `mxai/` and `tests/`, shell scripts under
-`scripts/`, dependency and package configuration, the README and the license. Manuscripts, notebooks, data, weights, caches,
-figures and results stay local. Update the allowlist in `.gitignore` before
-adding a new source directory. Some plotting scripts use local manuscript
-templates for publication bundles.
+## Citation
+
+If you use this implementation, please cite the accompanying manuscript.
+
+```bibtex
+@unpublished{brima_mxai,
+  title  = {An Investigation of Robustness and Generalizability in Trustworthy Multimodal Deep Learning for Dementia Classification Using Structural MRI and Clinical Assessments},
+  author = {Brima, Yusuf and Atemkeng, Marcellin and Namamula, Lakshmana Rao and Vacavant, Antoine},
+  note   = {Manuscript},
+  url    = {https://github.com/yusufbrima/mxaiadni}
+}
+```
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+The code is available under the [MIT License](LICENSE). Each cohort's data use agreement applies separately.
