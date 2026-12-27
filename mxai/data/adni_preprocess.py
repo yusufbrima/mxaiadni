@@ -1,28 +1,8 @@
-# adni_preprocess.py
-"""
-Full MRI preprocessing pipeline for ADNI T1-weighted images:
-1. Skull-stripping (HD-BET)
-2. Bias field correction (N4)
-3. Registration to MNI152 template (ANTs)
-4. Resampling to fixed voxel grid
-5. Intensity normalization (z-score)
-
-Outputs preprocessed NIfTI files in the specified output folder.
-"""
+"""MRI preprocessing with SimpleITK and DeepBrain."""
 
 from typing import Tuple
+
 import SimpleITK as sitk
-
-# -----------------------------
-# Configuration
-# -----------------------------
-INPUT_DIR = "adni_raw_nifti"  # folder containing raw NIfTI files
-OUTPUT_DIR = "adni_preprocessed"  # folder to save processed NIfTIs
-MNI_TEMPLATE = "MNI152_T1_1mm.nii.gz"  # path to MNI template
-TARGET_SHAPE = (182, 218, 182)  # resample shape (can adjust)
-DEVICE = "cpu"  # 'cuda' if GPU available
-
-
 import tensorflow as tf
 import tensorflow.compat.v1 as tf1
 
@@ -100,16 +80,6 @@ def registration(moving_sitk_img, mni_template_path, *, seed=None):
 
 
 def skull_strip(sitk_image, ext=extractor):
-    # why: deepbrain needs a numpy array, not a SimpleITK object.
-    # We convert the piped object to numpy.
-    # data = sitk.GetArrayFromImage(sitk_image)
-
-    # # output: A 3D probability map (0 to 1) of "how likely this is brain tissue".
-    # prob = ext.run(data)
-
-    # # why: 0.5 is the standard threshold. > 0.5 becomes 1 (brain), <= 0.5 becomes 0 (background).
-    # mask = prob > 0.5
-    # brain_data = data * mask
     data = sitk.GetArrayFromImage(sitk_image)
     data_transposed = data.transpose(2, 1, 0)  # sitk -> deepbrain orientation
 

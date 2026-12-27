@@ -2,10 +2,10 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-mountpoint -q /mnt/adni
+if [[ -z "${MIRIAD_ROOT:-}" ]]; then mountpoint -q /mnt/adni; fi
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-mxai="$HOME/miniconda3/envs/mxai/bin/python"
-proc="$HOME/miniconda3/envs/adniproc/bin/python"
+mxai="${MXAI_PYTHON:-python}"
+proc="${MXAI_PREPROCESS_PYTHON:-$mxai}"
 "$mxai" -u -m mxai.data.audit_miriad_images
 "$proc" -u -m mxai.data.preprocess_miriad --pilot
 "$mxai" - <<'PY'

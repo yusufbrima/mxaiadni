@@ -155,9 +155,9 @@ def objective(trial, tr, classes, scope):
     return best[0]
 
 
-def run(d, classes, scope):
+def run(d, classes, scope, *, output=ROOT, trials=TRIALS):
     task = "_".join(classes)
-    out = ROOT / task
+    out = output / task
     out.mkdir(parents=True, exist_ok=True)
     tr, va = partition(d[d.Group.isin(classes)], scope)
     meta = out / f"{scope}.json"
@@ -166,7 +166,7 @@ def run(d, classes, scope):
     study = optuna.create_study(
         study_name=f"{task}_{scope}",
         direction="maximize",
-        storage=f"sqlite:///{ROOT.resolve()}/study.sqlite",
+        storage=f"sqlite:///{output.resolve()}/study.sqlite",
         load_if_exists=True,
         sampler=optuna.samplers.TPESampler(seed=42, n_startup_trials=4),
         pruner=optuna.pruners.MedianPruner(n_startup_trials=2, n_warmup_steps=2),
@@ -197,7 +197,7 @@ def run(d, classes, scope):
     done = len(study.get_trials(states=(state.COMPLETE, state.PRUNED)))
     study.optimize(
         lambda t: objective(t, tr, classes, scope),
-        n_trials=max(0, TRIALS - done),
+        n_trials=max(0, trials - done),
         gc_after_trial=True,
     )
     study.trials_dataframe().to_csv(out / f"{scope}_search.csv", index=False)

@@ -9,7 +9,14 @@ from mxai.cli import cli
 class CliTests(unittest.TestCase):
     def test_preview(self):
         cases = [
-            ("prepare", "run_foundation.sh"),
+            ("prepare foundation", "run_foundation.sh"),
+            ("prepare adni", "mxai.data.prepare_images adni"),
+            ("prepare oasis3", "processed_oasis3_file_mapping.csv"),
+            ("prepare miriad --miriad-root /tmp/cohort", "MIRIAD_ROOT=/tmp/cohort"),
+            ("sweep fusion --task cn-ad --trials 3", "fusion cn-ad --trials 3"),
+            ("sweep dense --task three-class", "dense three-class --trials 9"),
+            ("sweep clinical --task all", "clinical all"),
+            ("sweep tabpfn --task cn-mci", "tabpfn cn-mci"),
             ("train", "multimodal_trainer --experiment 0 --fusion concat"),
             ("train mri --task cn-mci", "vision_trainer --experiment 2"),
             ("train clinical --task mci-ad", "tabular_trainer --experiment 3"),
@@ -33,6 +40,13 @@ class CliTests(unittest.TestCase):
                 "train mri --fusion concat",
                 "explain summary --scope full",
                 "dropout invalid",
+                "prepare",
+                "prepare foundation --template bad",
+                "prepare adni --miriad-root /tmp/data",
+                "sweep fusion",
+                "sweep dense --task all --trials 0",
+                "sweep clinical --task all --trials 1",
+                "sweep fusion --task cn-ad --output-dir .",
             ]:
                 self.assertEqual(CliRunner().invoke(cli, cmd.split()).exit_code, 2)
             run.assert_not_called()

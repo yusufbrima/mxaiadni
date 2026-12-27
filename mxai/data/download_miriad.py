@@ -8,7 +8,7 @@ import subprocess
 import tarfile
 import tempfile
 
-ROOT = Path("/mnt/adni/MIRIAD")
+ROOT = Path(os.environ.get("MIRIAD_ROOT", "/mnt/adni/MIRIAD")).expanduser()
 URL = "https://miriad.drc.ion.ucl.ac.uk/atrophychallenge/data/projects/MIRIAD/resources/1682/files/MIRIAD.tgz"
 
 

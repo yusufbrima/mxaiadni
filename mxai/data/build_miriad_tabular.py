@@ -6,7 +6,7 @@ import json
 import os
 import pandas as pd
 
-ROOT = Path("/mnt/adni/MIRIAD")
+ROOT = Path(os.environ.get("MIRIAD_ROOT", "/mnt/adni/MIRIAD")).expanduser()
 KEY = "EXT_CLINICALASSESSMENTDATA ID"
 FEATURES = ["AGE", "Female", "MMSE"]
 

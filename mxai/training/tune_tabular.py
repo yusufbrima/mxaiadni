@@ -104,9 +104,9 @@ def splits(d, outer):
             yield sub.iloc[a], sub.iloc[b]
 
 
-def search(d, classes, name, outer, grid):
+def search(d, classes, name, outer, grid, *, output=OUT):
     task = "_".join(classes)
-    prefix = OUT / f"{task}_{name}_{outer}"
+    prefix = output / f"{task}_{name}_{outer}"
     records = []
     for i, (tr, va) in enumerate(splits(d, outer)):
         x, y, z, t = arrays(tr, va, classes)
@@ -139,25 +139,25 @@ def search(d, classes, name, outer, grid):
     return result
 
 
-def main(name):
-    OUT.mkdir(exist_ok=True)
+def main(name, *, tasks=TASKS, output=OUT):
+    output.mkdir(exist_ok=True)
     grid = space(name)
     assert len(grid) == 24
     if name == "TabPFN3.5":
         with WEIGHTS.open("rb") as f:
             assert hashlib.file_digest(f, "sha256").hexdigest() == SHA
-    (OUT / f"{name}_grid.json").write_text(json.dumps(grid, indent=2))
+    (output / f"{name}_grid.json").write_text(json.dumps(grid, indent=2))
     d = pd.read_csv(ROOT / "manifest.csv")
     d = d[d.fold.ge(0)].copy()
     assert set(d.split) == {"train", "val"} and d.subject_id.nunique() == 567
     assert d.groupby("subject_id").fold.nunique().max() == 1
     results = []
-    for classes in TASKS:
+    for classes in tasks:
         subset = d[d.Group.isin(classes)]
         for outer in [0, 1, 2, 3, 4, -1]:
-            result = search(subset, classes, name, outer, grid)
+            result = search(subset, classes, name, outer, grid, output=output)
             results.append(result)
-            pd.DataFrame(results).to_csv(OUT / f"{name}_choices.csv", index=False)
+            pd.DataFrame(results).to_csv(output / f"{name}_choices.csv", index=False)
 
 
 if __name__ == "__main__":

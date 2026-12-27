@@ -89,7 +89,7 @@ def adapt(base, maps, model, tr, va, classes, params, steps, *, sfcn=False):
     return model.cpu(), block, predictions
 
 
-def run(n, classes, scope, base, maps, d):
+def run(n, classes, scope, base, maps, d, *, output=None):
     task = "_".join(classes)
     sfcn = n == "sfcn"
     if sfcn:
@@ -99,8 +99,8 @@ def run(n, classes, scope, base, maps, d):
     else:
         root, prefix = OUT, f"r{n}"
     folder = root / prefix / task
-    out = folder / "optimized"
-    out.mkdir(exist_ok=True)
+    out = folder / "optimized" if output is None else output / prefix / task
+    out.mkdir(parents=True, exist_ok=True)
     tr, va = partition(d[d.Group.isin(classes)], scope)
     frozen = torch.load(folder / f"{scope}.pt", map_location="cpu", weights_only=True)
     params = frozen["params"]

@@ -132,10 +132,10 @@ def evaluate(net, batch, condition="both"):
     return score(y[n:], p)
 
 
-def main(task, stage):
+def main(task, stage, *, trials=30, output=OUT):
     torch.set_num_threads(1)
     os.umask(0o077)
-    folder = OUT / task
+    folder = output / task
     folder.mkdir(exist_ok=True)
     folds = [data(task, f"fold_{i}") for i in range(5)]
     if stage == "search":
@@ -143,7 +143,7 @@ def main(task, stage):
         study = optuna.create_study(
             direction="maximize", sampler=optuna.samplers.TPESampler(seed=42)
         )
-        for kind in KINDS * 3:
+        for kind in (KINDS * 3)[:trials]:
             study.enqueue_trial({"kind": kind})
 
         def objective(t):
@@ -168,7 +168,7 @@ def main(task, stage):
             print(task, t.number, cfg["kind"], np.mean([s["auroc"] for s in scores]), flush=True)
             return np.mean([s["auroc"] for s in scores])
 
-        study.optimize(objective, n_trials=30)
+        study.optimize(objective, n_trials=trials)
         study.trials_dataframe().to_csv(folder / "search.csv", index=False)
         (folder / "recipe.json").write_text(json.dumps(study.best_params, indent=2))
     else:

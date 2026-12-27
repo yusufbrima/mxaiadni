@@ -11,6 +11,7 @@ os.environ.update(
     TF_CPP_MIN_LOG_LEVEL="2",
 )
 from concurrent.futures import ProcessPoolExecutor
+import numpy as np
 import csv
 import time
 import sys
@@ -33,7 +34,7 @@ def process(row):
     registered = pre.registration(stripped, str(DATA_DIR / "mni152.nii.gz"), seed=42)
     final = pre.resize_image(pre.normalize_zscore(registered), (128, 128, 128))
     vox = pre.sitk.GetArrayViewFromImage(final)
-    if vox.shape != (128,) * 3 or not pre.np.isfinite(vox).all() or vox.std() < 1e-6:
+    if vox.shape != (128,) * 3 or not np.isfinite(vox).all() or vox.std() < 1e-6:
         raise ValueError("Invalid processed MRI")
     pre.sitk.WriteImage(final, str(temp))
     temp.replace(dest)
@@ -42,7 +43,8 @@ def process(row):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    assert ROOT.parent.is_mount()
+    if not os.environ.get("MIRIAD_ROOT"):
+        assert ROOT.parent.is_mount()
     OUT.mkdir(exist_ok=True)
     with (ROOT / "imaging_audit/raw_manifest.csv").open() as f:
         rows = list(csv.DictReader(f))

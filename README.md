@@ -51,9 +51,10 @@ The study uses three cohorts. Follow the linked access instructions and data use
 
 ## Configuration
 
-Set `ADNI_DATA_DIR` and `ADNI_RAW_DIR` to the local clinical and MRI directories.
-The defaults are `~/Data/ADNI_Data` and `~/Data/ADNI`. Review cohort-specific
-paths and preprocessing requirements before running a pipeline.
+Set `ADNI_DATA_DIR` to the data directory containing clinical files and
+`mni152.nii.gz`. It defaults to `~/Data/ADNI_Data`. Image preparation reads
+raw scan paths from the input CSV. Use `mxai --dry-run prepare adni` to
+inspect resolved paths before processing.
 
 For optional ADNI transfers, pass an SSH alias via `--ssh` or set
 `ADNI_GCE_TARGET` to `user@instance` and configure the project and zone in gcloud.
@@ -76,8 +77,11 @@ corresponding inputs or checkpoints to exist.
 
 | Stage | Example command |
 |---|---|
-| Prepare cohort data | `mxai prepare` |
+| Prepare ADNI images | `mxai prepare adni` |
+| Prepare OASIS-3 images | `mxai prepare oasis3` |
 | Prepare MIRIAD images | `mxai prepare miriad` |
+| Build joint ADNI and OASIS-3 tables | `mxai prepare foundation` |
+| Sweep fusion hyperparameters | `mxai sweep fusion --task three-class --trials 30` |
 | Train an MRI model | `mxai train mri` |
 | Train a clinical model | `mxai train clinical` |
 | Train a three-class concatenation model | `mxai train` |
@@ -92,12 +96,74 @@ Training tasks are `three-class` (default), `cn-ad`, `cn-mci` and `mci-ad`.
 The multimodal trainer supports `concat` (default) and `cross-attention`.
 Use `--help` after any command to see available stages and options.
 
-The Bash launchers remain available in `scripts/`. MIRIAD preprocessing,
-external dropout and fusion evaluation use separate environments. Check
-their interpreter paths in the corresponding scripts before running them.
+### Image preparation
 
-The optional tabular benchmarks use `requirements-benchmark.txt`. The legacy
-DeepBrain preprocessing script also requires a compatible TensorFlow environment.
+Choose the cohort explicitly. ADNI and OASIS-3 require a CSV with
+`subject_id` and `file_path`. Relative image paths resolve from the CSV
+directory. Use unique NIfTI basenames. The default files are
+`results/adni_file_mapping.csv` and `results/oasis3_file_mapping.csv`.
+To work outside the default layout, provide the paths directly.
+
+```bash
+mxai prepare oasis3 --mapping ./inputs/scans.csv --template ./inputs/mni152.nii.gz \
+  --output-dir ./work/oasis3 --output-map ./work/oasis3.csv
+```
+
+Set `MXAI_PREPROCESS_PYTHON` or pass `--python` with the path to a Python
+interpreter containing SimpleITK, TensorFlow and DeepBrain. Otherwise the
+active interpreter is used. The default output folders are `ADNI_PROCESSED`
+and `OASIS3_PROCESSED` under the data directory. The processed CSVs are
+`results/processed_files_mapping.csv` and `results/processed_oasis3_file_mapping.csv`.
+Existing 128 × 128 × 128 outputs are reused by filename. Use fresh output
+paths when changing the source scans, template or preprocessing settings.
+
+`mxai prepare foundation` runs diagnosis matching, clinical alignment, MRI
+quality checks and split construction. It requires the study's split files,
+cohort mappings, clinical exports and existing processed scans. Image
+preparation alone does not create those inputs. Custom output CSVs are
+not automatically linked into this stage.
+
+`mxai prepare miriad` uses the study's 708-scan MIRIAD layout and foundation
+QC references. Set `MIRIAD_ROOT` or pass `--miriad-root` to override
+`/mnt/adni/MIRIAD`. The directory must contain `images/`,
+`MIRIAD_MR_Sessions_with_Clinical.csv` and `tabular/longitudinal.csv`.
+With the three clinical exports in place, generate the table using
+`python -m mxai.data.build_miriad_tabular` with the same `MIRIAD_ROOT`.
+
+### Hyperparameter sweeps
+
+Choose a model and an explicit task. Use `--task all` to run all four
+diagnostic tasks. Each run writes to a new directory under `results/sweeps/`
+or a new path supplied with `--output-dir`. Study checkpoints remain in place.
+The sweep uses the original model-specific validation objectives and ADNI
+development folds. It does not promote a winner to the inference pipeline.
+
+| Example | Search and prerequisites |
+|---|---|
+| `mxai sweep clinical --task cn-ad` | Eight neural recipes at three training durations on the foundation tables |
+| `mxai sweep xgboost --task three-class` | 24 candidates on the study's tabular splits |
+| `mxai sweep tabpfn --task cn-mci` | 24 configurations with locally cached TabPFN 3.5 weights |
+| `mxai sweep dense --task cn-ad --trials 9` | Optuna on cached DenseNet inputs, nine trials **per scope** by default |
+| `mxai sweep sfcn --task mci-ad` | Frozen and fine-tuned SFCN with cached features and baseline checkpoints |
+| `mxai sweep medicalnet --task cn-ad` | Frozen and fine-tuned MedicalNet variants with feature caches and baseline checkpoints |
+| `mxai sweep fusion --task three-class --trials 30` | Optuna over five fusion architectures with paired fold embeddings, 30 trials **per task** by default |
+
+DenseNet, SFCN and MedicalNet require CUDA. DenseNet runs five outer folds,
+a holdout and a development fit, so nine trials per scope allow 63 trials
+per task. Fusion starts with the five architectures in sequence. Fewer than
+five trials cannot cover all architectures. Only DenseNet and fusion accept
+`--trials`. Use `--python` to choose another interpreter, for example one
+with `requirements-benchmark.txt` installed for XGBoost and TabPFN.
+
+```bash
+mxai sweep --help
+mxai --dry-run sweep fusion --task cn-ad --trials 10
+mxai sweep xgboost --task cn-ad --python /path/to/benchmark/bin/python
+```
+
+The original `mxai fusion search` workflow runs all study tasks and the
+dropout stage in the study output tree. Use `mxai sweep fusion` for isolated
+experiments. The Bash launchers remain available in `scripts/`.
 
 Three-class discrimination uses macro one-versus-rest AUROC. Binary tasks
 use positive-class AUROC.

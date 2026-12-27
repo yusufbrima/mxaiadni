@@ -104,11 +104,11 @@ def inner(tr, scope):
             yield tr.iloc[a], tr.iloc[b]
 
 
-def run(job):
+def run(job, *, output=OUT):
     classes, scope = job
     torch.set_num_threads(1)
     task = "_".join(classes)
-    out = OUT / task
+    out = output / task
     out.mkdir(parents=True, exist_ok=True)
     d = pd.read_csv(ROOT / "manifest.csv")
     d = d[d.fold.ge(0) & d.Group.isin(classes)]
