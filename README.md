@@ -56,9 +56,6 @@ Set `ADNI_DATA_DIR` to the data directory containing clinical files and
 raw scan paths from the input CSV. Use `mxai --dry-run prepare adni` to
 inspect resolved paths before processing.
 
-For optional ADNI transfers, pass an SSH alias via `--ssh` or set
-`ADNI_GCE_TARGET` to `user@instance` and configure the project and zone in gcloud.
-
 ## Using the CLI
 
 Install in editable mode from the repository root with `python -m pip install -e .`.
