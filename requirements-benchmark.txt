@@ -1,0 +1,4 @@
+# Install on top of the mxai environment.
+tabpfn==10.5.0
+xgboost-cpu==3.5.0
+scikit-learn==1.8.0

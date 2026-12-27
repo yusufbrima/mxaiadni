@@ -1,0 +1,32 @@
+# Core Scientific & Data Science Stack
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+seaborn
+torch
+
+# Utilities & Experiment Tracking
+tqdm
+joblib
+optuna
+python-dotenv
+pyreadstat
+dcurves
+
+# Medical Imaging & Neuroimaging
+nibabel
+SimpleITK
+deepbrain
+antspyx
+antspynet
+nilearn
+monai
+
+# Explainable AI & Model Interpretability
+shap
+captum
+grad-cam
+requests
+pillow

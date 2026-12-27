@@ -1,20 +1,24 @@
-# Large outputs and model checkpoints
-savedmodels/
-savedmodels_old/
-results/
+# Default to local-only for datasets, manuscripts, notebooks, results and models.
+*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/requirements.txt
+!/requirements-benchmark.txt
 
-# Temporary files
-*.tmp
-*.txt
-*.ipynb_checkpoints/
+# Allow source only in these trees, including nested packages.
+!/mxai/
+!/mxai/**/
+!/mxai/**/*.py
+!/tests/
+!/tests/**/
+!/tests/**/*.py
+!/scripts/
+!/scripts/**/
+!/scripts/**/*.sh
 
-# Specific scripts/files
-processor_robust copy.py
-multimodal_trainer copy.py
-Cron.ipynb
-temp.txt
-
-# Optional: ignore all PyTorch checkpoints anywhere
-*.pth
-*.pt
-*.ckpt
+# Never include generated or local environments inside a source tree.
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+venv/

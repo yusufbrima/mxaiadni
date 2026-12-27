@@ -1,17 +1,32 @@
-# A Multimodal Explainable Deep Learning Framework for Alzheimer's Disease Diagnosis using 3D MRI and Clinical Data
+# MXAI ADNI
 
-This project implements a multimodal deep learning framework for Alzheimer's Disease diagnosis, combining 3D Magnetic Resonance Imaging (MRI) with clinical data. The framework includes unimodal (vision-only and clinical-only) and multimodal models, along with explainable AI (XAI) analysis of model predictions.
+Multimodal deep learning for dementia classification using structural MRI and
+clinical assessments. The workflows cover unimodal baselines, feature and
+score fusion, missing modalities, external validation and model explanations.
 
-The framework is developed and evaluated using two publicly available neuroimaging cohorts: the **Alzheimer's Disease Neuroimaging Initiative (ADNI)** and the **Open Access Series of Imaging Studies-3 (OASIS-3)**.
+## Repository layout
 
-## Data Sources
+| Directory | Purpose |
+|---|---|
+| `mxai/data/` | Cohort preparation, diagnosis mapping, MRI preprocessing and quality checks |
+| `mxai/models/` | Clinical and imaging encoders and multimodal networks |
+| `mxai/training/` | Training, tuning and feature caching |
+| `mxai/fusion/` | Fusion search, adaptation, stacking and comparisons |
+| `mxai/intermediate/` | Intermediate fusion training and evaluation |
+| `mxai/dropout/` | Modality dropout experiments |
+| `mxai/evaluation/` | Metrics, performance audits and benchmark comparisons |
+| `mxai/explainability/` | Attribution methods, validation and plotting |
+| `scripts/` | Bash entry points for multi-stage runs |
+| `tests/` | Unit and integration tests |
 
-This study uses two publicly available neuroimaging datasets:
+## Data access
+
+Obtain authorized access to the relevant cohorts before running an experiment.
 
 - **ADNI**: [https://adni.loni.usc.edu/](https://adni.loni.usc.edu/)
 - **OASIS-3**: [https://sites.wustl.edu/oasisbrains/home/oasis-3/](https://sites.wustl.edu/oasisbrains/home/oasis-3/)
 
-Access to both datasets requires registration and approval in accordance with each repository's data use agreement. This repository does not redistribute any raw data.
+Follow each repository’s data use agreement. External validation also supports MIRIAD with separately authorized data.
 
 ## Requirements
 
@@ -34,56 +49,54 @@ Access to both datasets requires registration and approval in accordance with ea
 
 ## Configuration
 
-Before running the pipeline, update the relevant paths and parameters in `config.py` to match your local environment and dataset locations.
+Set `ADNI_DATA_DIR` and `ADNI_RAW_DIR` to the local clinical and MRI directories.
+The defaults are `~/Data/ADNI_Data` and `~/Data/ADNI`. Review cohort-specific
+paths and preprocessing requirements before running a pipeline.
 
-## Usage
+For optional ADNI transfers, pass an SSH alias via `--ssh` or set
+`ADNI_GCE_TARGET` to `user@instance` and configure the project and zone in gcloud.
 
-### 1. Data Preparation
+## Running the code
 
-- Clean the dataset using `Preprocessing.ipynb`.
-- Curate the MRI images and generate the image mapping file:
-
-  ```bash
-  python curate_images.py
-  ```
-
-- Build the multimodal dataset (imaging + clinical data):
-
-  ```bash
-  python processor_robust.py
-  ```
-
-### 2. Model Training
-
-Train each model independently as needed:
-
-| Model | Script |
-|---|---|
-| Vision (imaging-only) | `python vision_trainer.py` |
-| Clinical (tabular-only) | `python tabular_trainer.py` |
-| Multimodal (imaging + clinical) | `python robust_multimodal.py` |
-
-Alternatively, run the full set of experimental configurations at once using the provided shell script:
+From the repository root, use Python module names so imports resolve across
+packages. For example, inspect the multimodal trainer options with
 
 ```bash
-bash runner.sh
+python -m mxai.training.multimodal_trainer --help
 ```
 
-### 3. Explainable AI (XAI)
+The examples below are separate entry points. Each assumes its input files
+or checkpoints already exist. Check the interpreter paths in `scripts/` for
+the Conda and benchmark environments used by the GPU workflows.
 
-Generate explainability results for each cohort:
+| Stage | Example command |
+|---|---|
+| Cohort preparation | `bash scripts/run_foundation.sh` |
+| MRI training | `python -m mxai.training.vision_trainer` |
+| Clinical training | `python -m mxai.training.tabular_trainer` |
+| Multimodal training | `python -m mxai.training.multimodal_trainer --experiment 0 --fusion concat` |
+| Fusion search | `bash scripts/run_fusion_study.sh` |
+| Intermediate fusion | `bash scripts/run_intermediate.sh train` |
+| Modality dropout | `bash scripts/run_dropout.sh train` |
+| Attribution analysis | `bash scripts/run_explain.sh analysis full` |
 
-- **ADNI**: run `XAI.ipynb`
-- **OASIS-3**: run `OASIS3.ipynb`
+The optional tabular benchmarks use `requirements-benchmark.txt`. The legacy
+DeepBrain preprocessing script also requires a compatible TensorFlow environment.
 
-## Project Pipeline Summary
+Three-class discrimination uses macro one-versus-rest AUROC. Binary tasks
+use positive-class AUROC.
 
-```
-Preprocessing Preprocessing.ipynb → curate_images.py → processor_robust.py
-        → vision_trainer.py / tabular_trainer.py / robust_multimodal.py
-        → runner.sh (all experiments)
-        → XAI.ipynb (ADNI) / OASIS3.ipynb (OASIS-3)
-```
+Run the tests with `python -m unittest discover`. Integration checks skip
+when their input data is absent. Running the full suite requires trained
+checkpoints and a CUDA GPU.
+
+## Repository contents
+
+Git tracks Python source under `mxai/` and `tests/`, shell scripts under
+`scripts/`, dependency lists, the README and the license. Manuscripts, notebooks, data, weights, caches,
+figures and results stay local. Update the allowlist in `.gitignore` before
+adding a new source directory. Some plotting scripts use local manuscript
+templates for publication bundles.
 
 ## License
 
