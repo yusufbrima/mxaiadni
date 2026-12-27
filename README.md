@@ -21,12 +21,13 @@ score fusion, missing modalities, external validation and model explanations.
 
 ## Data access
 
-Obtain authorized access to the relevant cohorts before running an experiment.
+The study uses three cohorts. Follow the linked access instructions and data use agreement for each cohort you need.
 
-- **ADNI**: [https://adni.loni.usc.edu/](https://adni.loni.usc.edu/)
-- **OASIS-3**: [https://sites.wustl.edu/oasisbrains/home/oasis-3/](https://sites.wustl.edu/oasisbrains/home/oasis-3/)
-
-Follow each repository’s data use agreement. External validation also supports MIRIAD with separately authorized data.
+| Cohort and access instructions | Role in the study |
+|---|---|
+| [ADNI](https://adni.loni.usc.edu/) | Model development, selection and internal testing |
+| [OASIS-3](https://sites.wustl.edu/oasisbrains/home/oasis-3/) | External validation of three-class and binary classification |
+| [MIRIAD](https://www.ucl.ac.uk/brain-sciences/ion/research/research-centres/dementia-research-centre/research-clinical-trials/minimal-interval-resonance-imaging-alzheimers-disease-miriad) | External validation of binary classification between cognitively normal participants and participants with dementia |
 
 ## Requirements
 
