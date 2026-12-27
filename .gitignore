@@ -3,6 +3,7 @@
 !/.gitignore
 !/README.md
 !/LICENSE
+!/pyproject.toml
 !/requirements.txt
 !/requirements-benchmark.txt
 

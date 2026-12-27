@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mxai-adni"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["click>=8.1,<9"]
+
+[project.scripts]
+mxai = "mxai.cli:cli"
+
+[tool.setuptools.packages.find]
+include = ["mxai", "mxai.*"]
+
+[tool.ruff]
+line-length = 100

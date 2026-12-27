@@ -45,7 +45,8 @@ The study uses three cohorts. Follow the linked access instructions and data use
 2. Install the required dependencies:
 
    ```bash
-   pip install -r requirements.txt
+   python -m pip install -r requirements.txt
+   python -m pip install -e .
    ```
 
 ## Configuration
@@ -57,29 +58,43 @@ paths and preprocessing requirements before running a pipeline.
 For optional ADNI transfers, pass an SSH alias via `--ssh` or set
 `ADNI_GCE_TARGET` to `user@instance` and configure the project and zone in gcloud.
 
-## Running the code
+## Using the CLI
 
-From the repository root, use Python module names so imports resolve across
-packages. For example, inspect the multimodal trainer options with
+Install in editable mode from the repository root with `python -m pip install -e .`.
+This installs Click and the `mxai` command. The research workflows also need
+the dependencies above. Preview a command before starting a GPU job.
 
 ```bash
-python -m mxai.training.multimodal_trainer --help
+mxai --help
+mxai train --help
+mxai --dry-run train --fusion cross-attention
 ```
 
-The examples below are separate entry points. Each assumes its input files
-or checkpoints already exist. Check the interpreter paths in `scripts/` for
-the Conda and benchmark environments used by the GPU workflows.
+Use `python -m mxai` if the console command is outside your shell's PATH.
+The examples below are independent entry points. Each stage expects the
+corresponding inputs or checkpoints to exist.
 
 | Stage | Example command |
 |---|---|
-| Cohort preparation | `bash scripts/run_foundation.sh` |
-| MRI training | `python -m mxai.training.vision_trainer` |
-| Clinical training | `python -m mxai.training.tabular_trainer` |
-| Multimodal training | `python -m mxai.training.multimodal_trainer --experiment 0 --fusion concat` |
-| Fusion search | `bash scripts/run_fusion_study.sh` |
-| Intermediate fusion | `bash scripts/run_intermediate.sh train` |
-| Modality dropout | `bash scripts/run_dropout.sh train` |
-| Attribution analysis | `bash scripts/run_explain.sh analysis full` |
+| Prepare cohort data | `mxai prepare` |
+| Prepare MIRIAD images | `mxai prepare miriad` |
+| Train an MRI model | `mxai train mri` |
+| Train a clinical model | `mxai train clinical` |
+| Train a three-class concatenation model | `mxai train` |
+| Train a binary cross-attention model | `mxai train --task cn-ad --fusion cross-attention` |
+| Search fusion configurations | `mxai fusion search` |
+| Train intermediate fusion models | `mxai intermediate train` |
+| Evaluate modality dropout | `mxai dropout evaluate` |
+| Analyze saved attributions | `mxai explain analysis --scope full` |
+| Plot attribution results | `mxai explain charts --scope pilot` |
+
+Training tasks are `three-class` (default), `cn-ad`, `cn-mci` and `mci-ad`.
+The multimodal trainer supports `concat` (default) and `cross-attention`.
+Use `--help` after any command to see available stages and options.
+
+The Bash launchers remain available in `scripts/`. MIRIAD preprocessing,
+external dropout and fusion evaluation use separate environments. Check
+their interpreter paths in the corresponding scripts before running them.
 
 The optional tabular benchmarks use `requirements-benchmark.txt`. The legacy
 DeepBrain preprocessing script also requires a compatible TensorFlow environment.
@@ -94,7 +109,7 @@ checkpoints and a CUDA GPU.
 ## Repository contents
 
 Git tracks Python source under `mxai/` and `tests/`, shell scripts under
-`scripts/`, dependency lists, the README and the license. Manuscripts, notebooks, data, weights, caches,
+`scripts/`, dependency and package configuration, the README and the license. Manuscripts, notebooks, data, weights, caches,
 figures and results stay local. Update the allowlist in `.gitignore` before
 adding a new source directory. Some plotting scripts use local manuscript
 templates for publication bundles.

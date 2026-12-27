@@ -30,3 +30,4 @@ captum
 grad-cam
 requests
 pillow
+click>=8.1,<9

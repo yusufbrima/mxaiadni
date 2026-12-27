@@ -6,6 +6,6 @@ export PATH="$HOME/miniconda3/envs/mxai/bin:$PATH" OPENBLAS_NUM_THREADS=1 OMP_NU
 name="$1"
 shift
 if [[ "$name" == manuscript && -f explain_manuscript.py ]]; then
-    exec python -u explain_manuscript.py "$@"
+    exec "${MXAI_PYTHON:-python}" -u explain_manuscript.py "$@"
 fi
-exec python -u -m "mxai.explainability.explain_${name}" "$@"
+exec "${MXAI_PYTHON:-python}" -u -m "mxai.explainability.explain_${name}" "$@"
