@@ -1,5 +1,7 @@
 """Choose by ADNI five-fold complete-input AUROC, never by evaluation predictions."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import pandas as pd
@@ -7,7 +9,8 @@ import pandas as pd
 R = Path("results/revision")
 
 
-def choose():
+def choose() -> pd.DataFrame:
+    """Select the top mean development AUROC per task and architecture with both inputs present."""
     vision = pd.read_csv(R / "vision_reference/verified_tuning.csv")
     vision["arch"] = "vision"
     vision["backbone"] = vision.model.str.replace("_tuned", "", regex=False)

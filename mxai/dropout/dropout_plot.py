@@ -1,24 +1,33 @@
 """Plot paired dropout effects across all three-class models, without test selection."""
 
 from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
 import matplotlib.ticker as mtick
 import numpy as np
 import pandas as pd
-from mxai.dropout.dropout_report import ARCHS, LABELS, BACKBONES, TASKS, ROOT, CONDITIONS
+from matplotlib.lines import Line2D
+
+from mxai.dropout.dropout_report import ARCHS, BACKBONES, CONDITIONS, LABELS, ROOT, TASKS
 
 
-def plot():
+def plot() -> None:
+    """Plot AUROC changes against the matched control, labelled by MRI/clinical dropout rates."""
     Path("Manuscript/build").mkdir(parents=True, exist_ok=True)
     df = pd.read_csv(ROOT / "selected_results.csv")
     df = df[df.task.eq(TASKS[0])].set_index(["backbone", "arch", "cohort", "condition"])
     keys = [(b, a) for b in BACKBONES for a in ARCHS]
+    rates = dict(
+        zip(
+            [f"C{i}" for i in range(1, 9)],
+            ["0/0", "5/5", "12.5/12.5", "25/25", "20/5", "5/20", "40/10", "10/40"],
+        )
+    )
     labels = [
-        f"{b}   {a}   {df.loc[(k[0], k[1], 'ADNI', 'both')].schedule}"
+        f"{b}   {a[3:]}   {rates[df.loc[(k[0], k[1], 'ADNI', 'both')].schedule]}"
         for b in ["SFCN", "DenseNet"]
         for a, k in zip(LABELS, keys[:6] if b == "SFCN" else keys[6:])
     ]
@@ -67,12 +76,12 @@ def plot():
                         ax.text(
                             0,
                             i,
-                            "C1 retained",
+                            "Control",
                             color="#656c70",
                             fontsize=8,
                             ha="center",
                             va="center",
-                            bbox=dict(facecolor="white", edgecolor="none", pad=1.5),
+                            bbox={"facecolor": "white", "edgecolor": "none", "pad": 1.5},
                         )
                 else:
                     ax.plot([r.delta_low, r.delta_high], [y, y], color=col, lw=1.2)
@@ -95,7 +104,7 @@ def plot():
     fig.text(
         0.034,
         0.057,
-        "C1 retained means development selection chose the no-dropout control. Intervals resample participants and are unadjusted for multiplicity.",
+        "Labels give MRI / clinical dropout (%). Control means no dropout. Intervals resample participants and are unadjusted for multiplicity.",
         fontsize=9,
         color="#364858",
     )

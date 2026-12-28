@@ -1,5 +1,7 @@
 """Pilot refinement. Keep prior measurements for paired numerical comparison."""
 
+from __future__ import annotations
+
 from copy import deepcopy
 
 import numpy as np
@@ -16,7 +18,8 @@ from mxai.intermediate.intermediate_train import FEATURES
 ROOT = OUT / "validation"
 
 
-def cascade(model, b):
+def cascade(model: torch.nn.Module, b: str) -> list[torch.nn.Module]:
+    """Snapshot the model after each cumulative parameter reset."""
     rng = torch.random.get_rng_state()
     torch.manual_seed(42)
     net = deepcopy(model)
@@ -36,7 +39,8 @@ def cascade(model, b):
     return saved
 
 
-def run():
+def run() -> None:
+    """Compare integration accuracy and spatial stability across the fixed pilot sample."""
     torch.set_num_threads(1)
     d = frame()
     ref = grid(read(OUT / "reference.nii.gz"))
@@ -58,7 +62,7 @@ def run():
             x = grid(read(case.processed_path))
             c = torch.tensor(d.loc[sid, FEATURES].to_numpy("float32"), device="cuda")[None]
             mask = z["brain_mask"]
-            data = dict(session=sid)
+            data = {"session": sid}
             for key, u in [("ig", x)] + (
                 [("alt_ig", grid(read(case.alternate)))] if "alt_ig" in z else []
             ):

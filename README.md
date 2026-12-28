@@ -179,6 +179,10 @@ mxai explain charts --scope full
 
 See [fusion statistics](mxai/fusion/fusion_stats.py) for participant-level bootstrapping and [explanation analysis](mxai/explainability/explain_analysis.py) for attribution validation. Reproducing the full study requires intermediate artifacts beyond the baseline training commands.
 
+The individual saliency panels use the fixed pilot order. After excluding previously illustrated cases, the ADNI examples use the second MCI participant and the third dementia participant. All other groups use the first participant. Selection does not use predictions, confidence scores or saliency maps. The same sessions and axial levels are used across the three architectures.
+
+With the pilot manifest, model checkpoints and saved evaluation predictions in place, run `python -m mxai.explainability.explain_panels` to compute the individual maps. For the clinical plots, `python -m mxai.explainability.explain_xgb` verifies XGBoost probabilities and TreeSHAP additivity before rendering. Keep the generated arrays and figures local.
+
 ## Code structure
 
 | Directory | Contents |

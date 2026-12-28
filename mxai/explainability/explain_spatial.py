@@ -1,6 +1,9 @@
 """Paired 3D attribution pilot. All target scores are fixed logit margins."""
 
+from __future__ import annotations
+
 import os
+from collections.abc import Sequence
 from copy import deepcopy
 
 import numpy as np
@@ -17,16 +20,21 @@ DEST = OUT / "spatial"
 STEPS = 16
 
 
-def grid(x):
+def grid(x: np.ndarray) -> torch.Tensor:
+    """Add batch and channel dimensions to a volume on the GPU."""
     return torch.as_tensor(x.copy(), device="cuda", dtype=torch.float32)[None, None]
 
 
-def margin(net, x, c):
+def margin(net: torch.nn.Module, x: torch.Tensor, c: torch.Tensor) -> torch.Tensor:
+    """Subtract the CN logit from the dementia logit for each MRI in the batch."""
     p = net(x, c.expand(len(x), -1))
     return p[:, -1] - p[:, 0]
 
 
-def grad(net, x, c):
+def grad(
+    net: torch.nn.Module, x: torch.Tensor, c: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return detached diagnostic margins and their gradients with respect to the MRI."""
     v = x.detach().requires_grad_(True)
     y = margin(net, v, c)
     (g,) = torch.autograd.grad(y.sum(), v)
@@ -35,7 +43,10 @@ def grad(net, x, c):
     return y.detach(), g.detach()
 
 
-def ig(net, x, c, ref, steps=STEPS):
+def ig(
+    net: torch.nn.Module, x: torch.Tensor, c: torch.Tensor, ref: torch.Tensor, steps: int = STEPS
+) -> torch.Tensor:
+    """Integrate MRI gradients along the reference-to-scan path with clinical inputs fixed."""
     delta = x - ref
     g = torch.zeros_like(x)
     for alpha in ((torch.arange(steps, device="cuda") + 0.5) / steps).split(4):
@@ -44,7 +55,8 @@ def ig(net, x, c, ref, steps=STEPS):
     return delta * (g / steps)
 
 
-def reset(net, b):
+def reset(net: torch.nn.Module, b: str) -> torch.nn.Module:
+    """Reset a copy of the model for a spatial attribution sanity check."""
     torch.manual_seed(42)
     rnd = deepcopy(net)
     for module in [rnd.head, rnd.vision.encoder.projection, tail_of(rnd.vision, b)]:
@@ -58,11 +70,13 @@ def reset(net, b):
     return rnd.requires_grad_(False).eval()
 
 
-def down(a):
+def down(a: torch.Tensor) -> np.ndarray:
+    """Pool absolute attribution over four-voxel blocks and flatten for rank comparisons."""
     return F.avg_pool3d(a.abs(), 4).flatten().cpu().numpy()
 
 
-def regional(a, labels):
+def regional(a: torch.Tensor, labels: torch.Tensor) -> np.ndarray:
+    """Sum signed and absolute voxel contributions in each of the 14 labelled regions."""
     vals = a.flatten()
     return (
         torch.stack(
@@ -73,7 +87,8 @@ def regional(a, labels):
     )
 
 
-def run(b, classes):
+def run(b: str, classes: Sequence[str]) -> None:
+    """Evaluate pilot gradients, masking and perturbations for one backbone and task."""
     task = "_".join(classes)
     folder = DEST / b / task
     folder.mkdir(exist_ok=True, parents=True)
@@ -138,17 +153,17 @@ def run(b, classes):
                     maps[name + "_" + cond] = g * (x - ref)
         (g,) = torch.autograd.grad((vl[:, -1] - vl[:, 0]).sum(), u)
         maps["vision"] = g * (x - ref)
-        result = dict(
-            session=r.session,
-            subject_id=r.subject_id,
-            group=r.Group,
-            cohort=r.cohort,
-            score=y.item(),
-            reference_score=xref,
-            net_change=y.item() - xref,
-            ig_sum=maps["ig"].sum().item(),
-            repeat_type=str(r.repeat_type),
-        )
+        result = {
+            "session": r.session,
+            "subject_id": r.subject_id,
+            "group": r.Group,
+            "cohort": r.cohort,
+            "score": y.item(),
+            "reference_score": xref,
+            "net_change": y.item() - xref,
+            "ig_sum": maps["ig"].sum().item(),
+            "repeat_type": str(r.repeat_type),
+        }
         if len(classes) == 2:
             alt = grid(read(r.alternate))
             ay, ag = grad(model, alt, c)

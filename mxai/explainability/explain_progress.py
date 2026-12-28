@@ -1,3 +1,5 @@
+"""Monitor the cached explanation jobs without loading participant images."""
+
 import shutil
 import time
 from datetime import datetime

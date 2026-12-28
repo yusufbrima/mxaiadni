@@ -1,10 +1,13 @@
 """Group summaries only. Plots never contain native participant images."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import matplotlib
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 from scipy.stats import rankdata
 
 matplotlib.use("Agg")
@@ -35,94 +38,65 @@ plt.rcParams.update(
 )
 
 
-def save(fig, name):
+def save(fig: Figure, name: str) -> None:
+    """Write matching PDF and PNG figures and release the plotting canvas."""
     for suffix in (".pdf", ".png"):
         fig.savefig(FIG / (name + suffix), dpi=180, facecolor="white")
     plt.close(fig)
 
 
-def modality():
-    fig, axes = plt.subplots(1, 2, figsize=(11, 5.0))
-    fig.subplots_adjust(left=0.20, bottom=0.23, right=0.965, top=0.75, wspace=0.15)
-    v = pd.read_csv(OUT / "reference_sensitivity.csv")
-    v = v[v.task == TRI].set_index(["cohort", "backbone", "method", "reference"]).share.sort_index()
-    fig.text(
-        0.03,
-        0.91,
-        "How much of the dementia versus CN margin is attributed to MRI?",
-        fontsize=15,
-        weight="bold",
+def modality() -> None:
+    """Plot MRI attribution shares and their range across individual reference scans."""
+    fig, axes = plt.subplots(2, 1, figsize=(5.25, 5.35))
+    fig.subplots_adjust(left=0.35, right=0.95, bottom=0.10, top=0.85, hspace=0.60)
+    data = pd.read_csv(OUT / "reference_sensitivity.csv")
+    v = (
+        data[data.task == TRI]
+        .set_index(["cohort", "backbone", "method", "reference"])
+        .share.sort_index()
     )
-    fig.text(
-        0.03,
-        0.842,
-        "Three-class models   /   participant-weighted absolute contributions   /   two input groups",
-        fontsize=10,
-        color="#486477",
-    )
-    for j, (cohort, ax) in enumerate(zip(COH[:2], axes)):
+    for ax, cohort in zip(axes, COH[:2]):
+        ax.set_title("ADNI test" if cohort == "ADNI" else "OASIS-3", loc="left", weight="bold")
         for i, method in enumerate(["intermediate", "stack", "C1", "C7"]):
-            for b, delta in [("dense", -0.14), ("sfcn", 0.14)]:
-                f = v.loc[(cohort, b, method)]
-                lo = f.loc[1:].min() * 100
-                hi = f.loc[1:].max() * 100
+            for b, delta in [("dense", -0.18), ("sfcn", 0.18)]:
+                f = v.loc[(cohort, b, method)] * 100
                 y = i + delta
-                ax.plot([lo, hi], [y, y], color=COLORS[b], lw=2.4, solid_capstyle="round")
-                val = f[0] * 100
-                ax.scatter(
-                    [val], [y], color=COLORS[b], edgecolors="white", linewidths=0.7, s=61, zorder=5
-                )
+                ax.plot([f.loc[1:].min(), f.loc[1:].max()], [y, y], color=COLORS[b], lw=2)
+                ax.plot(f.loc[0], y, "o" if b == "dense" else "s", color=COLORS[b], ms=5)
                 ax.text(
-                    max(val, hi) + 1.5,
+                    max(f.max(), f.loc[0]) + 1.6,
                     y,
-                    f"{val:.1f}%",
-                    fontsize=8.8,
+                    f"{f.loc[0]:.1f}%",
                     va="center",
+                    fontsize=9,
                     color=COLORS[b],
                     weight="bold",
                 )
-        ax.set_xlim(0, 58)
-        ax.set_ylim(3.5, -0.55)
+        ax.set(xlim=(0, 62), ylim=(3.5, -0.55))
         ax.set_yticks(
             range(4),
-            ["Intermediate", "Logistic stacking", "Frozen C1", "Dropout C7"]
-            if j == 0
-            else [""] * 4,
+            ["Residual fusion", "Logistic stacking", "Frozen, no dropout", "Frozen, dropout"],
+            fontsize=10,
         )
-        ax.tick_params(length=0, pad=7)
-        ax.set_title(
-            "ADNI test" if j == 0 else "OASIS-3",
-            fontsize=12,
-            weight="bold",
-            color=DARK,
-            loc="left",
-            pad=10,
-        )
-        ax.set_xticks([0, 10, 20, 30, 40, 50], [str(i) + "%" for i in range(0, 60, 10)])
-        ax.grid(axis="x", color="#dce4e8", lw=0.65)
+        ax.set_xticks(range(0, 51, 10), [f"{i}%" for i in range(0, 51, 10)], fontsize=9)
+        ax.tick_params(length=0, pad=5)
+        ax.grid(axis="x", color="#dce4e8")
         ax.set_axisbelow(True)
     fig.legend(
         handles=[
-            Line2D([0], [0], marker="o", color=COLORS[b], label=v1, ls="")
-            for b, v1 in MODELS.items()
+            Line2D([], [], marker=m, color=COLORS[b], label=MODELS[b], ls="")
+            for b, m in [("dense", "o"), ("sfcn", "s")]
         ],
-        loc="lower left",
-        bbox_to_anchor=(0.015, 0.025),
+        loc="upper center",
         frameon=False,
         ncol=2,
-        columnspacing=1,
-        handletextpad=0.25,
     )
-    fig.text(
-        0.26,
-        0.054,
-        "Dots use the 48-scan mean. Lines show the range across eight individual references.",
-        fontsize=9,
-    )
+    axes[-1].set_xlabel("MRI attribution share", color=DARK)
     save(fig, "xai_modality")
 
 
-def maps():
+def maps() -> None:
+    """Render spatial summaries from the stored group measurements."""
     import nibabel as nib
     from nibabel.processing import resample_from_to
 
@@ -150,10 +124,10 @@ def maps():
                     if str(z["cohort"]) != cohort:
                         continue
                     mask = z["brain_mask"]
-                    for name in stacks:
+                    for name, values in stacks.items():
                         a = np.full(mask.shape, np.nan)
                         a[mask] = rankdata(z[name][mask]) / mask.sum()
-                        stacks[name].append(a)
+                        values.append(a)
             assert len(stacks["ig"]) == 16
             for i, name in enumerate(stacks):
                 a = np.median(stacks[name], axis=0).reshape(32, 32, 32)

@@ -1,5 +1,7 @@
 """Control for ROI size, shape, perturbation magnitude and exterior signal."""
 
+from __future__ import annotations
+
 import itertools
 import os
 
@@ -25,7 +27,8 @@ from mxai.explainability.explain_spatial import (
 DEST = OUT / "controls"
 
 
-def bank(atlas, brain):
+def bank(atlas: np.ndarray, brain: np.ndarray) -> tuple[np.ndarray, list[tuple[int, int, int]]]:
+    """Construct the original hippocampal mask and shape-matched translations inside the brain."""
     # Translate a bilateral mask without wraparound or scaling.
     coords = np.argwhere(atlas == 1)
     offsets = [(0, 0, 0)]
@@ -43,7 +46,8 @@ def bank(atlas, brain):
     ), offsets
 
 
-def main():
+def main() -> None:
+    """Evaluate hippocampal sensitivity against translated masks of the same shape."""
     os.umask(0o077)
     torch.set_num_threads(1)
     DEST.mkdir(exist_ok=True)
@@ -80,17 +84,17 @@ def main():
                 change = torch.cat([y - margin(net, x + delta, c) for delta in z.split(4)])
                 l1 = z.abs().flatten(1).sum(1)
                 exterior = y - margin(net, x + edge * (ref - x), c)
-                result = dict(
-                    session=r.session,
-                    subject_id=r.subject_id,
-                    group=r.Group,
-                    cohort=r.cohort,
-                    change=change.cpu().numpy(),
-                    energy=l1.cpu().numpy(),
-                    shift=np.array(offsets)[picked],
-                    exterior=exterior.item(),
-                    margin=y.item(),
-                )
+                result = {
+                    "session": r.session,
+                    "subject_id": r.subject_id,
+                    "group": r.Group,
+                    "cohort": r.cohort,
+                    "change": change.cpu().numpy(),
+                    "energy": l1.cpu().numpy(),
+                    "shift": np.array(offsets)[picked],
+                    "exterior": exterior.item(),
+                    "margin": y.item(),
+                }
             # One predetermined subject in each group/cohort for numerical checks.
             if j % 8 == 0:
                 full = ig(net, x, c, ref, steps=64)

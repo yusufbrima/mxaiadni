@@ -1,9 +1,14 @@
 """Aggregate-only results for attribution, perturbation, repeatability and sanity tests."""
 
+from __future__ import annotations
+
 import os
+from collections.abc import Sequence
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 from scipy.stats import rankdata
 
 from mxai.explainability.explain_setup import NAMES, OUT, frame
@@ -12,7 +17,8 @@ from mxai.models.clinical_encoder import FEATURES
 KEY = ["backbone", "task", "cohort"]
 
 
-def corr(x, y):
+def corr(x: ArrayLike, y: ArrayLike) -> float:
+    """Compute Spearman correlation, returning NaN for a constant rank vector."""
     a = rankdata(x)
     b = rankdata(y)
     a -= a.mean()
@@ -21,7 +27,8 @@ def corr(x, y):
     return np.dot(a, b) / den if den else np.nan
 
 
-def partial(x, y, z):
+def partial(x: ArrayLike, y: ArrayLike, z: Sequence[ArrayLike]) -> float:
+    """Correlate rank residuals after adjusting both variables for the ranked covariates."""
     a = rankdata(x)
     b = rankdata(y)
     m = np.column_stack([np.ones(len(x)), *[rankdata(v) for v in z]])
@@ -34,7 +41,8 @@ def partial(x, y, z):
     return np.corrcoef(u, v)[0, 1]
 
 
-def clinical():
+def clinical() -> None:
+    """Summarize modality and clinical contributions by cohort and diagnosis."""
     files = list((OUT / "coalitions").glob("*.csv"))
     assert len(files) == 8
     d = pd.concat(pd.read_csv(f) for f in files)
@@ -74,7 +82,10 @@ def clinical():
     print("Exact attribution summaries verified", flush=True)
 
 
-def read_case(p, sizes):
+def read_case(
+    p: Path, sizes: np.ndarray
+) -> tuple[dict[str, object], pd.DataFrame, dict[str, np.ndarray]]:
+    """Extract visit metrics, regional measurements and the original arrays from a pilot archive."""
     z = dict(np.load(p))
     b, t = p.parts[-3:-1]
     num = int(p.stem)
@@ -99,7 +110,7 @@ def read_case(p, sizes):
         ("C1_C7", "C1_both", "C7_both"),
     ]:
         core[name] = corr(z[l][mask], z[r][mask])
-    regions = pd.DataFrame(dict(region=NAMES, size=sizes))
+    regions = pd.DataFrame({"region": NAMES, "size": sizes})
     for k in ["input", "ig", "anatomy"]:
         regions[k] = z["roi_" + k][1] / sizes
         regions[k + "_signed"] = z["roi_" + k][0]
@@ -143,7 +154,8 @@ def read_case(p, sizes):
     return core, regions, z
 
 
-def spatial():
+def spatial() -> None:
+    """Aggregate regional sensitivity and repeatability measurements across pilot visits."""
     sizes = pd.read_csv(OUT / "regions.csv").voxels.to_numpy()
     files = sorted((OUT / "spatial").glob("*/*/*.npz"))
     assert len(files) == 192 and len(list((OUT / "controls").glob("*.npz"))) == 96

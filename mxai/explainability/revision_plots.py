@@ -1,11 +1,14 @@
 """Rebuild manuscript panels after run_explain.sh panels and tabplots."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 import matplotlib as mpl
 import numpy as np
 import pandas as pd
 import torch
+from matplotlib.figure import Figure
 
 from mxai.explainability.explain_panels import C, D, H, cases, to_grid
 from mxai.explainability.explain_setup import OUT, REV, read
@@ -42,18 +45,21 @@ model = ["Vision only", "Feature concatenation", "Bidirectional cross-attention"
 suffix = ["", "_multimodal_concat", "_multimodal_cross_attn"]
 
 
-def save(fig, name):
+def save(fig: Figure, name: str) -> None:
+    """Write matching PDF and PNG figures and release the plotting canvas."""
     for ext in ["pdf", "png"]:
         fig.savefig(out / (name + "." + ext), dpi=240, facecolor="white")
     plt.close(fig)
 
 
-def head(fig, title, sub):
+def head(fig: Figure, title: str, sub: str) -> None:
+    """Place the title and explanatory line above the plot area."""
     fig.text(0.035, 0.94, title, weight="bold", fontsize=16, va="center")
     fig.text(0.035, 0.874, sub, fontsize=10.5, va="center")
 
 
-def demog():
+def demog() -> None:
+    """Summarize ADNI demographics using one record per participant."""
     d = pd.read_csv(REV / "foundation" / "manifest.csv")
     d = d[d.cohort == "ADNI"].sort_values(["AGE", "session"]).drop_duplicates("subject_id")
     for sex in [False, True]:
@@ -109,7 +115,8 @@ def demog():
         save(fig, "sex_distribution" if sex else "age_distribution")
 
 
-def framework():
+def framework() -> None:
+    """Draw the MRI and clinical branches, fusion layers and diagnostic outputs."""
     f = plt.figure(figsize=(13, 6.5))
     head(
         f,
@@ -119,7 +126,8 @@ def framework():
     ax = f.add_axes([0.02, 0.04, 0.96, 0.76])
     ax.axis("off")
 
-    def box(x, y, w, h, title, lines, c):
+    def box(x: float, y: float, w: float, h: float, title: str, lines: list[str], c: str) -> None:
+        """Draw a labelled architecture block at the specified figure coordinates."""
         ax.add_patch(
             FancyBboxPatch(
                 (x, y),
@@ -134,8 +142,9 @@ def framework():
         ax.text(x + 0.014, y + h - 0.055, title, color=c, weight="bold", fontsize=12, va="top")
         ax.text(x + 0.014, y + h - 0.135, lines, fontsize=10.5, linespacing=1.55, va="top")
 
-    def arrow(a, b):
-        ax.annotate("", b, a, arrowprops=dict(arrowstyle="-|>", color="#63798a", lw=1.6))
+    def arrow(a: tuple[float, float], b: tuple[float, float]) -> None:
+        """Connect two architecture blocks in the direction of information flow."""
+        ax.annotate("", b, a, arrowprops={"arrowstyle": "-|>", "color": "#63798a", "lw": 1.6})
 
     box(
         0.01,
@@ -188,12 +197,21 @@ def framework():
     save(f, "Modelling_Framework")
 
 
-def clinical(h, tag, co):
-    d = np.load(D / f"{h}_clinical.npz")
+def clinical(
+    h: str,
+    tag: str,
+    co: str,
+    data: dict[str, np.ndarray] | None = None,
+    order: np.ndarray | None = None,
+) -> np.ndarray:
+    """Plot class contributions and return the feature order for reuse across cohorts."""
+    d = np.load(D / f"{h}_clinical.npz") if data is None else data
+    methods = ["sh", "ig"] if data is None else ["sh"]
     x, s = d["values"], d["sh"]
     cm = LinearSegmentedColormap.from_list("values", ["#1867bd", "#8174ae", "#d82560"])
-    means = [np.average(abs(d[key]), axis=0, weights=d["weight"]) for key in ["sh", "ig"]]
-    order = np.argsort(-means[0].mean(1))
+    means = [np.average(abs(d[key]), axis=0, weights=d["weight"]) for key in methods]
+    if order is None:
+        order = np.argsort(-means[0].mean(1))
     for j, c in enumerate(C):
         f, ax = plt.subplots(figsize=(6.4, 3.22) if h == "ADNI" else (7.3, 5.5))
         f.subplots_adjust(left=0.205, right=0.86, top=0.79, bottom=0.155)
@@ -246,17 +264,24 @@ def clinical(h, tag, co):
                 "Gray points indicate missing values imputed from ADNI training medians.",
                 fontsize=9,
             )
-        save(f, "shap_summary_" + c + tag)
-    for i, key in enumerate(["shap", "ig"]):
-        f, ax = plt.subplots(figsize=(6.3, 5.5))
-        f.subplots_adjust(left=0.24, right=0.97, top=0.80, bottom=0.14)
-        head(
-            f,
-            co + "   /   " + ["Shapley values", "Integrated Gradients"][i],
-            "Clinical classifier   •   Participant-weighted mean absolute attribution",
+        if data is not None and h != "ADNI":
+            plt.close(f)
+        else:
+            save(f, "shap_summary_" + c + tag)
+    for i, key in enumerate(["shap", "ig"][: len(methods)]):
+        f, ax = plt.subplots(figsize=(4.85, 3.25))
+        f.subplots_adjust(left=0.31, right=0.99, top=0.85, bottom=0.13)
+        f.text(
+            0.31,
+            0.91,
+            co
+            + "   /   "
+            + (["SHAP", "Integrated Gradients"][i] if data is None else "XGBoost TreeSHAP"),
+            weight="bold",
+            fontsize=12,
         )
         a = means[i][order]
-        mx = np.max(means)
+        mx = np.max(means) if data is None else 1.0
         ax.imshow(a, cmap="Blues", aspect="auto", vmin=0, vmax=mx)
         ax.set_xticks(range(3), C)
         ax.set_yticks(range(7), np.array(names)[order])
@@ -264,16 +289,18 @@ def clinical(h, tag, co):
             ax.text(
                 x0, y, f"{v:.3f}", ha="center", va="center", color="white" if v > 0.55 * mx else ink
             )
-        f.text(0.24, 0.035, "Target class   /   logit units", fontsize=10)
+        ax.tick_params(length=0, pad=5, labelsize=10)
         save(f, key + "_importance_heatmap_by_class" + tag)
+    return order
 
 
-def bars(rows, i, co, tag):
+def bars(rows: list[dict[str, np.ndarray]], i: int, co: str, tag: str) -> None:
+    """Show clinical contributions to the predicted class with each participant's MRI fixed."""
     f, axs = plt.subplots(1, 3, figsize=(12, 5.2), sharey=True)
     f.subplots_adjust(top=0.68, bottom=0.16, left=0.128, right=0.97, wspace=0.15)
     head(
         f,
-        co + "   /   " + model[i] + " · " + str(rows[0]["schedule"]),
+        co + "   /   " + model[i] + " · DenseNet-121",
         "Clinical Shapley values for the predicted class with MRI held fixed. Blue increases the logit and red decreases it.",
     )
     lim = max(np.max(abs(r["sh"])) for r in rows) * 1.13
@@ -287,7 +314,10 @@ def bars(rows, i, co, tag):
     save(f, "tabular_shap_per_class_" + ["", "concat", "cross_attn"][i] + tag)
 
 
-def scans(imgs, rows, i, co, tag, kind):
+def scans(
+    imgs: list[np.ndarray], rows: list[dict[str, np.ndarray]], i: int, co: str, tag: str, kind: str
+) -> None:
+    """Display raw MRI slices or normalized activation overlays for a single cohort."""
     aff = nib.load(OUT / "atlas.nii.gz").affine
     zs = np.rint((np.arange(-24, 47, 14) - aff[2, 3]) / aff[2, 2]).astype(int)
     f = plt.figure(figsize=(13, 7.45))
@@ -297,16 +327,7 @@ def scans(imgs, rows, i, co, tag, kind):
     f.text(
         0.975,
         0.945,
-        co
-        + (
-            " test set"
-            if raw
-            else (
-                "   /   DenseNet-121"
-                if i == 0
-                else "   /   DenseNet-121 · " + str(rows[0]["schedule"])
-            )
-        ),
+        co + (" test set" if raw else "   /   DenseNet-121"),
         ha="right",
         fontsize=13,
     )
@@ -364,7 +385,7 @@ def scans(imgs, rows, i, co, tag, kind):
         f.text(
             0.024,
             0.055,
-            "One preselected ADNI test participant per diagnosis. Axial levels are approximate template coordinates.",
+            "The same ADNI participants are shown in the saliency maps. Axial levels are approximate template coordinates.",
         )
     else:
         f.text(
@@ -389,12 +410,13 @@ def scans(imgs, rows, i, co, tag, kind):
     )
 
 
-def bundle():
+def bundle() -> None:
+    """Combine the original panel series and record the graphic names in caption order."""
     files = []
     for src in ["sn-article", "supplimentary"]:
         tex = Path("Manuscript/Paper", src + ".tex").read_text()
         for num, block in enumerate(
-            re.findall(r"\\begin\{figure\}(.+?)\\end\{figure\}", tex, re.S), 1
+            re.findall(r"\\begin\{figure\}(.+?)\\end\{figure\}", tex, re.DOTALL), 1
         ):
             for file in re.findall(r"figures/([^}]+)\.pdf", block):
                 files.append(

@@ -1,5 +1,7 @@
 """Fix a balanced technical sample independently of scores or maps."""
 
+from __future__ import annotations
+
 import hashlib
 import os
 
@@ -8,11 +10,13 @@ import pandas as pd
 from mxai.explainability.explain_setup import OUT, REV, frame
 
 
-def key(value):
+def key(value: str) -> str:
+    """Give each candidate a deterministic ordering independent of model predictions."""
     return hashlib.sha256(("explanation-42|" + value).encode()).hexdigest()
 
 
-def main():
+def main() -> None:
+    """Select the spatial pilot before examining explanation quality."""
     os.umask(0o077)
     d = frame().reset_index()
     p = pd.read_csv(REV / "explanation_design" / "private_pairs.csv")

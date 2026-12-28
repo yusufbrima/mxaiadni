@@ -1,13 +1,17 @@
 """Exact reference-based attribution of the MRI group and seven clinical inputs."""
 
+from __future__ import annotations
+
 import json
 import math
 import os
+from collections.abc import Sequence
 
 import joblib
 import numpy as np
 import pandas as pd
 import torch
+from sklearn.linear_model import LogisticRegression
 
 from mxai.dropout.dropout_train import DropHead
 from mxai.explainability.explain_setup import OUT, REV, read
@@ -29,13 +33,15 @@ PLAYERS = ["MRI"] + list(FEATURES)
 METHODS = ["intermediate", "stack", "C1", "C7", "clinical", "vision"]
 
 
-def leader(b, task):
+def leader(b: str, task: str) -> str:
+    """Choose the intermediate fusion architecture by development AUROC within a backbone and task."""
     s = pd.read_csv(MODELS / "selected.csv")
     d = s[(s.task == task) & (s.backbone == b)]
     return d.loc[d.auroc.idxmax(), "arch"]
 
 
-def design():
+def design() -> tuple[torch.Tensor, np.ndarray]:
+    """Return the 128 clinical masks and the eight-by-256 matrix of Shapley weights."""
     # Bit 7 denotes MRI, bits 0..6 clinical variables. Values 0,127,128,255 are the modality corners.
     bits = ((np.arange(256)[:, None] >> np.arange(8)) & 1).astype(bool)
     matrix = np.zeros((8, 256))
@@ -50,17 +56,20 @@ def design():
     return torch.tensor(bits[:128, :7], device="cuda"), matrix
 
 
-def branches(b, classes, a):
+def branches(
+    b: str, classes: Sequence[str], a: str, *, device: torch.device | str = "cuda"
+) -> tuple[torch.nn.Module, torch.nn.Module, LogisticRegression, dict[str, DropHead]]:
+    """Check the locked model files and load adapted, original, stacking and dropout branches."""
     task = "_".join(classes)
     path = MODELS / "models" / b / task / (a + ".pt")
     assert sha(path) == json.loads((MODELS / "lock.json").read_text())[str(path)]
-    model = restore(path).cuda().eval()
+    model = restore(path).to(device).eval()
     orig = load_paired(classes)
     if b == "dense":
         orig.vision = load_vision(
             "dense_tuned", classes, "development", training_sessions=load(path)["sessions"]
         )
-    orig.cuda().eval()
+    orig.to(device).eval()
     late = LATE if b == "sfcn" else LATE / "dense_late"
     recipe = late / f"{task}_clinical.joblib"
     key = str(recipe) if b == "sfcn" else recipe.name
@@ -74,11 +83,12 @@ def branches(b, classes, a):
         s = load(fn)
         head = DropHead(len(classes), s["config"])
         head.load_state_dict(s["head"])
-        heads[name] = head.cuda().eval()
+        heads[name] = head.to(device).eval()
     return model, orig, stack, heads
 
 
-def stack_logits(stack, vl, cl):
+def stack_logits(stack: LogisticRegression, vl: torch.Tensor, cl: torch.Tensor) -> torch.Tensor:
+    """Apply the fitted stack to log probabilities, adding a zero reference logit for binary tasks."""
     z = torch.cat([x.softmax(-1).clamp(1e-7, 1).log() for x in (vl, cl)], -1).double()
     score = z @ torch.as_tensor(stack.coef_.T, device=z.device) + torch.as_tensor(
         stack.intercept_, device=z.device
@@ -86,10 +96,25 @@ def stack_logits(stack, vl, cl):
     return torch.cat([torch.zeros_like(score), score], -1) if score.size(-1) == 1 else score
 
 
-def coalition_values(model, orig, stack, heads, va, vo, ra, ro, x, bits):
+def coalition_values(
+    model: torch.nn.Module,
+    orig: torch.nn.Module,
+    stack: LogisticRegression,
+    heads: dict[str, DropHead],
+    va: torch.Tensor,
+    vo: torch.Tensor,
+    ra: torch.Tensor,
+    ro: torch.Tensor,
+    x: torch.Tensor,
+    bits: torch.Tensor,
+) -> dict[str, np.ndarray]:
+    """Return class scores by visit, input subset and class for each prediction method."""
     n = len(x)
 
-    def feats(net, v, r):
+    def feats(
+        net: torch.nn.Module, v: torch.Tensor, r: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Pair each clinical subset with the reference MRI first and the observed MRI second."""
         med = net.clinical.encoder.median
         fields = torch.where(bits[None], x[:, None, :], med)
         c = net.clinical.encoder(fields.flatten(0, 1)).reshape(n, 128, -1)
@@ -110,7 +135,8 @@ def coalition_values(model, orig, stack, heads, va, vo, ra, ro, x, bits):
 
 
 @torch.no_grad()
-def run(b, classes):
+def run(b: str, classes: Sequence[str]) -> None:
+    """Verify complete-input predictions and save exact input contributions for each cohort."""
     task = "_".join(classes)
     a = leader(b, task)
     model, orig, stack, heads = branches(b, classes, a)
@@ -146,17 +172,18 @@ def run(b, classes):
             .loc[z["session"]]
         )
 
-        def columns(key):
+        def columns(key: str, tab: pd.DataFrame = tab) -> np.ndarray:
+            """Read saved probabilities in the task's class order."""
             return tab[[key + "__" + k for k in classes]].values
 
-        saved = dict(
-            intermediate=pred["p"],
-            stack=columns(("dense_" if b == "dense" else "") + "clinical_stack"),
-            vision=columns("dense" if b == "dense" else "vision"),
-            clinical=columns("clinical"),
-            C1=dp["C1_both"],
-            C7=dp["C7_both"],
-        )
+        saved = {
+            "intermediate": pred["p"],
+            "stack": columns(("dense_" if b == "dense" else "") + "clinical_stack"),
+            "vision": columns("dense" if b == "dense" else "vision"),
+            "clinical": columns("clinical"),
+            "C1": dp["C1_both"],
+            "C7": dp["C7_both"],
+        }
         for j in range(0, len(x), 24):
             sl = slice(j, j + 24)
             vals = coalition_values(model, orig, stack, heads, va[sl], vo[sl], ra, ro, x[sl], bits)

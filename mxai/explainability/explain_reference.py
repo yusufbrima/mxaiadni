@@ -1,10 +1,14 @@
 """Compare the mean CN image with eight single-participant CN reference images."""
 
+from __future__ import annotations
+
 import os
+from functools import partial
 
 import numpy as np
 import pandas as pd
 import torch
+from sklearn.linear_model import LogisticRegression
 
 from mxai.explainability.explain_coalitions import (
     MODELS,
@@ -20,8 +24,32 @@ from mxai.explainability.explain_coalitions import (
 )
 
 
+def _margins(
+    v: torch.Tensor,
+    u: torch.Tensor,
+    *,
+    model: torch.nn.Module,
+    orig: torch.nn.Module,
+    ca: torch.Tensor,
+    co: torch.Tensor,
+    stack: LogisticRegression,
+    heads: dict[str, torch.nn.Module],
+) -> dict[str, tuple[torch.Tensor, ...]]:
+    """Return dementia minus CN scores for observed and reference clinical inputs."""
+    v = v.repeat(2, 1)
+    u = u.repeat(2, 1)
+    vl, cl = orig.vision.head(u), orig.clinical.head(co)
+    scores = {
+        "intermediate": model.fused(v, ca),
+        "stack": stack_logits(stack, vl, cl),
+    }
+    scores.update({k: h(u, co, vl, cl) for k, h in heads.items()})
+    return {k: (p[:, -1] - p[:, 0]).chunk(2) for k, p in scores.items()}
+
+
 @torch.no_grad()
-def main():
+def main() -> None:
+    """Recompute MRI shares with the mean reference and each individual control scan."""
     from mxai.intermediate.intermediate_train import load
 
     torch.set_num_threads(1)
@@ -43,7 +71,8 @@ def main():
         for b in ["dense", "sfcn"]:
             model, orig, stack, heads = branches(b, classes, leader(b, task))
 
-            def encode(net):
+            def encode(net: torch.nn.Module) -> torch.Tensor:
+                """Encode reference scans in pairs to limit GPU memory use."""
                 return torch.cat([net.vision.encoder(x) for x in refs.split(2)])
 
             am = encode(model)
@@ -67,17 +96,9 @@ def main():
                 ca = model.clinical.encoder(torch.cat([c, med]))
                 co = orig.clinical.encoder(torch.cat([c, med]))
 
-                def margins(v, u):
-                    v = v.repeat(2, 1)
-                    u = u.repeat(2, 1)
-                    vl, cl = orig.vision.head(u), orig.clinical.head(co)
-                    scores = {
-                        "intermediate": model.fused(v, ca),
-                        "stack": stack_logits(stack, vl, cl),
-                    }
-                    scores.update({k: h(u, co, vl, cl) for k, h in heads.items()})
-                    return {k: (p[:, -1] - p[:, 0]).chunk(2) for k, p in scores.items()}
-
+                margins = partial(
+                    _margins, model=model, orig=orig, ca=ca, co=co, stack=stack, heads=heads
+                )
                 full = margins(va, vo)
                 for j in range(len(refs)):
                     base = margins(am[j].expand_as(va), om[j].expand_as(vo))
@@ -86,23 +107,23 @@ def main():
                         image = 0.5 * ((s11 - s01) + (s10 - s00))
                         tab = 0.5 * ((s11 - s10) + (s01 - s00))
                         f = pd.DataFrame(
-                            dict(
-                                subject_id=np.array(z["ids"])[ix.numpy()],
-                                image=image.abs().cpu().numpy(),
-                                tab=tab.abs().cpu().numpy(),
-                            )
+                            {
+                                "subject_id": np.array(z["ids"])[ix.numpy()],
+                                "image": image.abs().cpu().numpy(),
+                                "tab": tab.abs().cpu().numpy(),
+                            }
                         )
                         av = f.groupby("subject_id").mean()
                         ratio = av.image.mean() / (av.image.mean() + av.tab.mean())
                         groups.append(
-                            dict(
-                                cohort=cohort,
-                                task=task,
-                                backbone=b,
-                                method=key,
-                                reference=j,
-                                share=ratio,
-                            )
+                            {
+                                "cohort": cohort,
+                                "task": task,
+                                "backbone": b,
+                                "method": key,
+                                "reference": j,
+                                "share": ratio,
+                            }
                         )
                 print(b, task, cohort, "reference comparison complete", flush=True)
     s = pd.DataFrame(groups)

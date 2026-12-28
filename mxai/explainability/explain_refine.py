@@ -1,5 +1,7 @@
 """Independent integration check on cases exceeding the precision tolerance."""
 
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 import torch
@@ -12,7 +14,8 @@ from mxai.explainability.explain_summary import corr
 from mxai.intermediate.intermediate_train import FEATURES
 
 
-def run():
+def run() -> None:
+    """Repeat integration at higher resolution for maps above the error tolerance."""
     torch.set_num_threads(1)
     sample = pd.read_csv(OUT / "spatial_sample.csv").set_index("session")
     ref = grid(read(OUT / "reference.nii.gz"))

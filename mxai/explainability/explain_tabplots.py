@@ -1,3 +1,7 @@
+"""Compute neural clinical attributions for comparison with the tree classifier."""
+
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 import torch
@@ -8,7 +12,9 @@ from mxai.fusion.paired_fusion import load_paired
 from mxai.intermediate.intermediate_train import FEATURES
 
 
-def run():
+def run() -> None:
+    """Cache neural classifier Shapley values and Integrated Gradients by visit and class."""
+    D.mkdir(mode=0o700, parents=True, exist_ok=True)
     model = load_paired(C).clinical.eval().requires_grad_(False)
     f = frame()
     m = model.encoder.median

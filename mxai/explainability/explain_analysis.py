@@ -1,9 +1,14 @@
 """Participant-level inference. No model selection or pooling across tests."""
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from itertools import combinations
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 from scipy.stats import binomtest, false_discovery_control, rankdata
 
 from mxai.explainability.explain_summary import FEATURES, NAMES, OUT, corr, partial
@@ -17,19 +22,21 @@ rng = np.random.default_rng(27042)
 NBOOT = 2000
 
 
-def identify(file, z):
+def identify(file: Path, z: dict[str, np.ndarray]) -> dict[str, str]:
+    """Read the task and visit identifiers shared by the pilot and full-cohort archives."""
     b, t = file.parts[-3:-1]
-    return dict(
-        backbone=b,
-        task=t,
-        cohort=z["cohort"].item(),
-        subject=str(z["subject_id" if "subject_id" in z else "subject"].item()),
-        session=z["session"].item(),
-        group=z["group"].item(),
-    )
+    return {
+        "backbone": b,
+        "task": t,
+        "cohort": z["cohort"].item(),
+        "subject": str(z["subject_id" if "subject_id" in z else "subject"].item()),
+        "session": z["session"].item(),
+        "group": z["group"].item(),
+    }
 
 
-def summary(x):
+def summary(x: ArrayLike) -> list[float]:
+    """Return finite count, median, bootstrap bounds and two-sided sign-test p-value."""
     x = np.asarray(x, float)
     x = x[np.isfinite(x)]
     if len(x) < 2:
@@ -40,7 +47,15 @@ def summary(x):
     return [len(x), np.median(x), *np.quantile(boot, [0.025, 0.975]), p]
 
 
-def table(df, metrics, name, tests=(), keys=KEY):
+def table(
+    df: pd.DataFrame,
+    metrics: list[str],
+    name: str,
+    tests: Sequence[str] = (),
+    keys: list[str] = KEY,
+) -> pd.DataFrame:
+    """Average visits within participants and adjust the requested tests as one family."""
+    # Resampling visits directly would give repeat visitors more influence.
     participant = df.groupby(keys + ["subject"])[metrics].mean()
     rows = []
     for key, g in participant.groupby(level=keys):
@@ -57,7 +72,8 @@ def table(df, metrics, name, tests=(), keys=KEY):
     return a
 
 
-def precision():
+def precision() -> None:
+    """Compare integration resolutions, parameter resets and modality masking in the pilot."""
     rows = []
     repeats = {}
     mask = None
@@ -124,7 +140,8 @@ def precision():
     print("Pilot", len(df), df[["pass16", "pass64", "alt_pass64"]].sum().to_dict(), flush=True)
 
 
-def full():
+def full() -> None:
+    """Estimate regional effects for all visits and repeat after excluding pilot participants."""
     rows = []
     reg = []
     mixed = []
@@ -227,7 +244,8 @@ def full():
     cross(regions)
 
 
-def cross(reg):
+def cross(reg: pd.DataFrame) -> None:
+    """Compare regional profiles across cohorts within each task and MRI backbone."""
     # Equal diagnostic weights. A participant with two diagnoses is drawn once per bootstrap.
     out = []
     profiles = []

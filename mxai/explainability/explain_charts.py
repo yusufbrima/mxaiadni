@@ -1,5 +1,7 @@
 """Publication figures drawn only from frozen evaluation outputs."""
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 
@@ -7,6 +9,7 @@ import matplotlib.pyplot as plt
 import nibabel as nib
 import numpy as np
 import pandas as pd
+from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from nibabel.processing import resample_from_to
 from scipy.stats import rankdata
@@ -30,23 +33,34 @@ FIGDIR.mkdir(exist_ok=True, parents=True)
 base.FIG = FIGDIR
 
 
-def get(n):
+def get(n: str) -> pd.DataFrame:
+    """Read a named aggregate CSV from the validation output directory."""
     return pd.read_csv(PUB / (n + ".csv"))
 
 
-def row(t, c):
+def row(t: str, c: str) -> str:
+    """Format the task and cohort for a plot row."""
     return ("Binary" if t == BIN else "Three-class") + "   /   " + c.replace("OASIS3", "OASIS-3")
 
 
 pairs = [(BIN, c) for c in COH] + [(TRI, c) for c in COH[:2]]
 
 
-def title(f, a, b):
+def title(f: Figure, a: str, b: str) -> None:
+    """Place a heading and subtitle in figure coordinates."""
     f.text(0.035, 0.935, a, weight="bold", fontsize=17)
     f.text(0.035, 0.87, b, fontsize=10)
 
 
-def forest(src, items, name, heading, sub, foot):
+def forest(
+    src: str,
+    items: list[tuple[str, str, tuple[float, float]]],
+    name: str,
+    heading: str,
+    sub: str,
+    foot: str,
+) -> None:
+    """Plot paired backbone estimates and intervals for each requested metric and axis range."""
     if name == "xai_perturb":
         f, axes = plt.subplots(1, len(items), figsize=(9, 6.2))
         f.subplots_adjust(left=0.21, right=0.976, bottom=0.20, top=0.746, wspace=0.22)
@@ -138,7 +152,8 @@ def forest(src, items, name, heading, sub, foot):
     save(f, name)
 
 
-def cascade():
+def cascade() -> None:
+    """Show how map similarity changes as successive model components are reset."""
     d = get("pilot")
     f, aa = plt.subplots(1, 2, figsize=(11, 5.6))
     f.subplots_adjust(left=0.08, right=0.98, bottom=0.23, top=0.75, wspace=0.17)
@@ -187,7 +202,8 @@ def cascade():
     save(f, "xai_randomization")
 
 
-def heat():
+def heat() -> None:
+    """Compare regional attribution profiles across cohorts."""
     d = get("profiles")
     fig, axes = plt.subplots(1, 2, figsize=(12, 6.8))
     fig.subplots_adjust(left=0.164, right=0.98, bottom=0.237, top=0.756, wspace=0.12)
@@ -243,7 +259,8 @@ def heat():
     save(fig, "xai_profiles")
 
 
-def interaction():
+def interaction() -> None:
+    """Plot changes in regional blur sensitivity after masking clinical features."""
     d = get("interaction_matrix")
     f, aa = plt.subplots(2, 2, figsize=(9, 10))
     f.subplots_adjust(left=0.235, right=0.98, bottom=0.21, top=0.93, hspace=0.48, wspace=0.08)
@@ -286,7 +303,8 @@ def interaction():
     save(f, "xai_interactions")
 
 
-def saliency():
+def saliency() -> None:
+    """Overlay group attribution percentiles on the common MRI template."""
     template = nib.load(DATA_DIR / "mni152.nii.gz")
     roi = nib.load(OUT / "atlas.nii.gz")
     vol = resample_from_to(template, roi, order=1).get_fdata().transpose(2, 1, 0)
@@ -319,7 +337,7 @@ def saliency():
                 # Select pooled block containing y index 60. Template overlay uses matching coordinates.
                 a = np.median(maps, 0)[:, 15, :]
                 ax.imshow(vol[:, 60, :], origin="lower", cmap="gray", vmin=0, vmax=90)
-                im = ax.imshow(
+                ax.imshow(
                     a,
                     origin="lower",
                     extent=[-0.5, 127.5, -0.5, 127.5],

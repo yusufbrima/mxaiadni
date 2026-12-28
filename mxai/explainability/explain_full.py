@@ -1,7 +1,10 @@
 """All eligible test visits, with MIRIAD baseline only. Fixed dementia-CN logit."""
 
+from __future__ import annotations
+
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from time import monotonic
 
 import numpy as np
@@ -18,7 +21,10 @@ from mxai.explainability.explain_spatial import down, grid, margin, regional
 from mxai.intermediate.intermediate_train import FEATURES
 
 
-def spatial(net, b, x, c):
+def spatial(
+    net: torch.nn.Module, b: str, x: torch.Tensor, c: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Size]:
+    """Return the margin, input gradient, resampled activation map and native map shape."""
     # Local activation x gradient summed across channels before taking magnitude.
     act = []
     bb = net.vision.encoder.backbone
@@ -41,12 +47,14 @@ def spatial(net, b, x, c):
     )
 
 
-def load_volume(path):
+def load_volume(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Load a scan and its Gaussian-blurred counterpart in model coordinates."""
     x = read(path)
     return x, gaussian_filter(x, 2.0)
 
 
-def run(b):
+def run(b: str) -> None:
+    """Measure full-cohort regional perturbation effects for one MRI backbone."""
     torch.set_num_threads(1)
     ref = grid(read(OUT / "reference.nii.gz"))
     atlas = read(OUT / "atlas.nii.gz")
@@ -89,14 +97,14 @@ def run(b):
                 y, dx, cam, shape = spatial(net, b, x, c)
                 diff = abs(y.item() - r.margin)
                 assert diff < 0.02, (b, t, j, diff)
-                data = dict(
-                    session=r.session,
-                    subject=r.subject_id,
-                    cohort=r.cohort,
-                    group=r.group,
-                    drift=diff,
-                    shape=shape,
-                )
+                data = {
+                    "session": r.session,
+                    "subject": r.subject_id,
+                    "cohort": r.cohort,
+                    "group": r.group,
+                    "drift": diff,
+                    "shape": shape,
+                }
                 if r.session in pilot:
                     data["cam_map"] = down(cam)
                 with torch.no_grad():

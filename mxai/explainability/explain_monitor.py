@@ -1,3 +1,5 @@
+"""Display progress for the validation analyses."""
+
 import time
 from datetime import datetime
 from pathlib import Path

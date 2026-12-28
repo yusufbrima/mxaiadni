@@ -1,5 +1,7 @@
 """Test one residual IG failure and quantify the effect of excluding that case."""
 
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 import torch
@@ -13,7 +15,8 @@ from mxai.explainability.explain_summary import corr
 from mxai.intermediate.intermediate_train import FEATURES
 
 
-def check():
+def check() -> None:
+    """Recompute the remaining integration outlier and its influence on the pilot estimate."""
     d = pd.read_csv(ROOT / "private_precision.csv")
     sample = pd.read_csv(OUT / "spatial_sample.csv").set_index("session")
     r = frame()
@@ -36,17 +39,17 @@ def check():
         m = z["brain_mask"]
         subset = d[(d.backbone == b) & (d.task == t) & (d.cohort == row.cohort)]
         results.append(
-            dict(
-                backbone=b,
-                task=t,
-                cohort=row.cohort,
-                tolerance=tol,
-                error1024=err,
-                pass1024=int(err <= tol),
-                agreement=corr(a["vol"][m], down(val)[m]),
-                median_blur=subset.blur64.median(),
-                median_without=subset[subset.session != row.session].blur64.median(),
-            )
+            {
+                "backbone": b,
+                "task": t,
+                "cohort": row.cohort,
+                "tolerance": tol,
+                "error1024": err,
+                "pass1024": int(err <= tol),
+                "agreement": corr(a["vol"][m], down(val)[m]),
+                "median_blur": subset.blur64.median(),
+                "median_without": subset[subset.session != row.session].blur64.median(),
+            }
         )
     pd.DataFrame(results).to_csv(PUB / "numerical_sensitivity.csv", index=False)
     print(results)

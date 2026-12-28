@@ -1,5 +1,7 @@
 """Construct a common anatomical index, never changing any model inputs."""
 
+from __future__ import annotations
+
 import hashlib
 import os
 from pathlib import Path
@@ -34,7 +36,8 @@ DIGESTS = [
 ]
 
 
-def frame():
+def frame() -> pd.DataFrame:
+    """Index held-out ADNI, OASIS-3 and MIRIAD visits by unique session after checking separation."""
     df = pd.read_csv(REV / "foundation" / "manifest.csv")
     mir = pd.read_csv(MIR / "multimodal_visits.csv")
     both = pd.concat([df[df.fold.lt(0)], mir], ignore_index=True)
@@ -42,11 +45,13 @@ def frame():
     return both.set_index("session")
 
 
-def read(path):
+def read(path: str | Path) -> np.ndarray:
+    """Read a float32 MRI in depth, height, width order with contiguous storage."""
     return nib.load(path).get_fdata(dtype=np.float32).transpose(2, 1, 0).copy()
 
 
-def main():
+def main() -> None:
+    """Verify atlas downloads and resample anatomical labels to the common MRI grid."""
     import matplotlib
     import requests
 
@@ -123,7 +128,11 @@ def main():
     ]:
         nib.save(nib.Nifti1Image(vol, aff), OUT / (name + ".nii.gz"))
     pd.DataFrame(
-        dict(label=range(1, len(NAMES) + 1), name=NAMES, voxels=np.bincount(labels.ravel())[1:])
+        {
+            "label": range(1, len(NAMES) + 1),
+            "name": NAMES,
+            "voxels": np.bincount(labels.ravel())[1:],
+        }
     ).to_csv(OUT / "regions.csv", index=False)
     ex = frame().groupby("cohort").first()
     panels = [("Template", target), ("ADNI train mean", mean)] + [
