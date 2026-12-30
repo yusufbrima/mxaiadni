@@ -209,6 +209,15 @@ python -m mxai.evaluation.five_verify
 
 The matched comparison uses 195 ADNI test examinations, 793 OASIS-3 examinations and 5,192 NACC examinations. The masked models set MMSE and Digit Symbol to ADNI training medians. The refits learn from the remaining five predictors. The final verification command recomputes metrics from saved probabilities without retraining.
 
+### NACC error analysis and sensitivity checks
+
+With the archived 365-day evaluation and final five-predictor outputs available, run
+`python -m mxai.evaluation.nacc_diagnostics --root /mnt/adni/NACC/202609`.
+The command writes the selection summary, nine confusion matrices and class metrics
+to `primary5192/diagnostics/`. It prints the archived window comparison and counts
+changed predictions after harmonization. Recall intervals use 1,000 participant
+bootstrap draws with seed 43. Use `--output` to choose a separate private directory.
+
 ## Code structure
 
 | Directory | Contents |
