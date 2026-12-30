@@ -1,4 +1,4 @@
-# An Investigation of Robustness and Generalizability in Trustworthy Multimodal Deep Learning for Dementia Classification Using Structural MRI and Clinical Assessments
+# Generalization of Multimodal Dementia Classifiers and Their Explanations Across Cohorts and Cognitive Test Conditions
 
 **Yusuf Brima · Marcellin Atemkeng · Lakshmana Rao Namamula · Antoine Vacavant**
 
@@ -7,7 +7,7 @@
 ## Overview
 
 **When does structural MRI improve dementia classification beyond clinical assessments?**
-We trained models on ADNI and evaluated them on independent OASIS-3 and MIRIAD cohorts. We also examined how predictions and explanations change when one input is missing or the evaluation cohort changes.
+We trained models on ADNI and evaluated them on OASIS-3, MIRIAD and NACC. We also examined how predictions and explanations change when one input is missing or the evaluation cohort changes.
 
 - **Classification.** We compare cognitively normal (CN) participants, participants with mild cognitive impairment (MCI) and participants with dementia. We evaluate the three-class task and each pairwise comparison.
 - **Fusion.** We combine 3D T1-weighted MRI and seven clinical features using concatenation, gating, bidirectional cross-attention, residual or bilinear fusion. We also compare five ways of combining classifier scores.
@@ -35,6 +35,8 @@ C6 and C5 denote training schedules. C6 dropped MRI on 5% of training presentati
 
 **Explanation consistency.** SHAP and Integrated Gradients ranked the Mini-Mental State Examination (MMSE) as the most influential clinical feature in both cohorts. Their global feature rankings had Spearman correlations of 1.00 on ADNI and 0.96 on OASIS-3. MRI activation maps varied across models and cohorts.
 
+**Five-predictor transfer.** On 5,192 NACC examinations from 4,105 participants, the refitted clinical network, SFCN residual fusion and DenseNet-121 residual fusion reached macro AUROCs of 0.735, 0.757 and 0.772. With fixed MRI encoders, refitting SFCN residual fusion increased dementia recall from 1/403 to 236/403 while MCI recall fell from 0.671 to 0.440. The original seven-input comparisons above use different evaluation samples.
+
 ## Installation
 
 The experiments used Python 3.12. Install the CLI and preview a run without downloading data or training a model.
@@ -59,13 +61,14 @@ MRI tuning requires CUDA. For XGBoost and TabPFN, see [benchmark requirements](r
 
 ## Data access
 
-The study uses three cohorts. Follow the linked access instructions and data use agreement for each cohort you need.
+The study uses four cohorts. Follow the linked access instructions and data use agreement for each cohort you need.
 
 | Cohort and access instructions | Role in the study |
 |---|---|
 | [ADNI](https://adni.loni.usc.edu/) | Model development, selection and internal testing |
 | [OASIS-3](https://sites.wustl.edu/oasisbrains/home/oasis-3/) | External validation of three-class and binary classification |
 | [MIRIAD](https://www.ucl.ac.uk/brain-sciences/ion/research/research-centres/dementia-research-centre/research-clinical-trials/minimal-interval-resonance-imaging-alzheimers-disease-miriad) | External validation of binary classification between cognitively normal participants and participants with dementia |
+| [NACC](https://naccdata.org/) | External three-class validation with five observed clinical predictors |
 
 Obtain scans, clinical records and pretrained weights separately. Study-specific splits, mappings, caches and checkpoints are excluded from Git.
 
@@ -183,6 +186,29 @@ The individual saliency panels use the fixed pilot order. After excluding previo
 
 With the pilot manifest, model checkpoints and saved evaluation predictions in place, run `python -m mxai.explainability.explain_panels` to compute the individual maps. For the clinical plots, `python -m mxai.explainability.explain_xgb` verifies XGBoost probabilities and TreeSHAP additivity before rendering. Keep the generated arrays and figures local.
 
+### NACC and matched five-predictor evaluation
+
+The research scripts assume an authorized local September 2026 NACC extract mounted under `/mnt/adni/NACC/202609`, CUDA, and the study's ADNI development checkpoints. The initial processing scripts under `scripts/nacc_*.py` use a locally prepared `manifests/harmonized_labeled.csv`. The manifest, linkage keys and image files are restricted inputs. These scripts do not download them.
+
+The `align_external` and `nacc_primary` modules narrow the initial evaluation to a 180-day window and require age, education, sex, APOE ε4 count and Trail Making B. The same filter applies to MRI-only evaluation. The final evaluation directory is `primary5192`. The `nacc_transfer` module generates prediction files and session indices. The `nacc_xai` and `nacc_report` modules evaluate explanations from the original models.
+
+Run the following from the repository root once the transfer indices, training embeddings and frozen checkpoints are available. Training and scoring write to the study directory. Keep all generated files private.
+
+```bash
+umask 077
+export NACC_EVALUATION=/mnt/adni/NACC/202609/primary5192
+export PYTHONPATH="$PWD:$PWD/scripts"
+mkdir -p "$NACC_EVALUATION/five"
+python -m mxai.evaluation.five_train train ADNI5 OASIS3
+python -m mxai.evaluation.five_cache
+python -m mxai.evaluation.five_train NACC
+python -m mxai.evaluation.five_scores ADNI5 OASIS3 NACC
+python -m mxai.evaluation.five_verify control
+python -m mxai.evaluation.five_verify
+```
+
+The matched comparison uses 195 ADNI test examinations, 793 OASIS-3 examinations and 5,192 NACC examinations. The masked models set MMSE and Digit Symbol to ADNI training medians. The refits learn from the remaining five predictors. The final verification command recomputes metrics from saved probabilities without retraining.
+
 ## Code structure
 
 | Directory | Contents |
@@ -201,7 +227,7 @@ If you use this implementation, please cite the accompanying manuscript.
 
 ```bibtex
 @unpublished{brima_mxai,
-  title  = {An Investigation of Robustness and Generalizability in Trustworthy Multimodal Deep Learning for Dementia Classification Using Structural MRI and Clinical Assessments},
+  title  = {Generalization of Multimodal Dementia Classifiers and Their Explanations Across Cohorts and Cognitive Test Conditions},
   author = {Brima, Yusuf and Atemkeng, Marcellin and Namamula, Lakshmana Rao and Vacavant, Antoine},
   note   = {Manuscript},
   url    = {https://github.com/yusufbrima/mxaiadni}

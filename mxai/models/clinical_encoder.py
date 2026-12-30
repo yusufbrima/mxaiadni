@@ -1,10 +1,12 @@
 """Clinical stage classifier and reusable 64-dimensional feature extractor."""
 
-from pathlib import Path
 import hashlib
 import json
+from pathlib import Path
+
 import torch
 from torch import nn
+
 from mxai.config import RESULTS_DIR
 
 ROOT = RESULTS_DIR / "revision" / "foundation"
@@ -18,10 +20,10 @@ class ClinicalEncoder(nn.Module):
 
     embed_dim = 64
 
-    def __init__(self, width, bins, dropout, depth):
+    def __init__(self, width, bins, dropout, depth, n_features=None):
         super().__init__()
         self.bins = bins
-        n = len(FEATURES)
+        n = len(FEATURES) if n_features is None else n_features
         self.register_buffer("median", torch.zeros(n))
         self.register_buffer("center", torch.zeros(n))
         self.register_buffer("scale", torch.ones(n))
@@ -61,10 +63,10 @@ class ClinicalEncoder(nn.Module):
 
 
 class ClinicalClassifier(nn.Module):
-    def __init__(self, params, n_classes):
+    def __init__(self, params, n_classes, n_features=None):
         super().__init__()
         self.encoder = ClinicalEncoder(
-            **{k: params[k] for k in ("width", "bins", "dropout", "depth")}
+            n_features=n_features, **{k: params[k] for k in ("width", "bins", "dropout", "depth")}
         )
         self.head = nn.Linear(self.encoder.embed_dim, n_classes)
 

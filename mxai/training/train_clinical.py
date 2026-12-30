@@ -2,18 +2,23 @@
 
 import os
 
+# Set native thread limits before importing numerical libraries in each worker.
+# ruff: noqa: E402
+
 for key in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[key] = "1"
-from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
+from concurrent.futures import ProcessPoolExecutor
+
 import numpy as np
 import pandas as pd
 import torch
-from torch.nn import functional as F
-from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, f1_score, roc_auc_score
-from mxai.models.clinical_encoder import ClinicalClassifier, FEATURES, ROOT, OUT, TASKS
+from sklearn.model_selection import StratifiedGroupKFold
+from torch.nn import functional as F
+
+from mxai.models.clinical_encoder import FEATURES, OUT, ROOT, TASKS, ClinicalClassifier
 
 # 8 training recipes x 3 optimization horizons. All tasks use the same search.
 RECIPES = [
@@ -60,7 +65,7 @@ def fit(batch, n, recipe, steps, validation=None):
     x, y, w = batch
     torch.manual_seed(42)
     params = RECIPES[recipe]
-    model = ClinicalClassifier(params, n)
+    model = ClinicalClassifier(params, n, n_features=x.shape[1])
     model.encoder.fit_transform_stats(x)
     features = model.encoder.transform(x)
     opt = torch.optim.AdamW(model.parameters(), lr=params["lr"], weight_decay=params["decay"])
